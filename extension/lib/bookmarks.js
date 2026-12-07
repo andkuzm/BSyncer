@@ -83,20 +83,34 @@ function makeOps(dryRun, stats) {
 }
 
 // Folders match by title, bookmarks by URL within the same folder.
+// Missing items are inserted right after their preceding sibling from the snapshot
+// (the last item that was matched or inserted), so the original order is kept.
+// If the user reordered things locally, inserts follow the nearest matched neighbour.
 async function mergeInto(ops, stats, localChildren, parentId, list = []) {
+  const local = [...localChildren]; // mirrors the folder's current order as we insert
+  let pos = -1; // local index of the last matched/inserted item
+
   for (const n of list) {
-    if (n.url) {
-      if (localChildren.some((c) => c.url === n.url)) stats.skipped++;
-      else await ops.create({ parentId, title: n.title, url: n.url });
+    // Only pre-existing items can match; items inserted in this pass are placeholders.
+    const match = n.url
+      ? local.find((c) => !c.inserted && c.url === n.url)
+      : local.find((c) => !c.inserted && !c.url && c.title === n.title);
+
+    if (match) {
+      pos = local.indexOf(match);
+      if (n.url) stats.skipped++;
+      else await mergeInto(ops, stats, match.children ?? [], match.id, n.children);
       continue;
     }
-    const match = localChildren.find((c) => !c.url && c.title === n.title);
-    if (match) {
-      await mergeInto(ops, stats, match.children ?? [], match.id, n.children);
-    } else {
-      const folder = await ops.create({ parentId, title: n.title });
-      await ops.createAll(folder.id, n.children);
-    }
+
+    const index = pos + 1;
+    const details = n.url
+      ? { parentId, index, title: n.title, url: n.url }
+      : { parentId, index, title: n.title };
+    const created = await ops.create(details);
+    local.splice(index, 0, { inserted: true }); // keeps indices in sync with the real folder
+    pos = index;
+    if (!n.url) await ops.createAll(created.id, n.children);
   }
 }
 
