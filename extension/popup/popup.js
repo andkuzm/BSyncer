@@ -233,8 +233,7 @@ confirmButton($('adoptButton'), 'Switching identity', async (show) => {
   await loadState();
   show(
     `This browser is now "${r.device.name}".` +
-      (r.removedPrevious ? '
-Its previous identity had nothing in Drive and was removed from the device list.' : ''),
+      (r.removedPrevious ? '\nIts previous identity had nothing in Drive and was removed from the device list.' : ''),
   );
   await Promise.all([loadBackups(), loadOtherDevices()]);
 });
@@ -248,8 +247,7 @@ async function backupBookmarks(force, show) {
   if (b.status === 'sync-created') {
     $('bmAuto').checked = false;
     show(
-      `Created an auto-sync save with ${fmtCounts(b.counts)}. This browser now follows it.
-` +
+      `Created an auto-sync save with ${fmtCounts(b.counts)}. This browser now follows it.\n` +
         `On other devices, pick it in "From" (dark orange) and click "Auto-sync with this save".`,
     );
   } else if (b.status === 'unchanged') show(`Bookmarks unchanged since the last backup (${fmtCounts(b.counts)}).`);
