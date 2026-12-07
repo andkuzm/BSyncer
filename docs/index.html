@@ -22,6 +22,30 @@
     <a href="https://github.com/andkuzm/BSyncer/issues">Help &amp; feedback</a>
   </nav>
 
+  <h2>What BSyncer is for</h2>
+  <p>
+    <strong>BSyncer is a browser extension that backs up, restores and syncs your browser bookmarks and
+    your list of installed extensions, using your own Google Drive as the storage.</strong>
+    That is its only purpose.
+  </p>
+
+  <h2>How BSyncer uses Google user data</h2>
+  <ul>
+    <li><strong>Google API used:</strong> the Google Drive API, with only the
+      <code>https://www.googleapis.com/auth/drive.appdata</code> scope.</li>
+    <li><strong>What it accesses:</strong> only a hidden application folder in your Drive that BSyncer
+      creates for its own backup files. BSyncer cannot see, open or change any of your other Drive files.</li>
+    <li><strong>Why:</strong> to save your bookmark and extension-list backups there, read them back when
+      you restore or sync, and delete them when you ask it to.</li>
+    <li><strong>Who can see it:</strong> only you. BSyncer has no servers; the data goes directly between
+      your browser and your Google Drive. Nothing is shared with the developer or anyone else.</li>
+    <li><strong>No other uses:</strong> Google user data is not used for advertising, analytics, profiling,
+      or training or running AI / machine-learning models of any kind, and is never sold or transferred.</li>
+    <li>BSyncer's use of information received from Google APIs adheres to the
+      <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>,
+      including the Limited Use requirements. Full details: <a href="privacy.html">privacy policy</a>.</li>
+  </ul>
+
   <h2>Why</h2>
   <p>
     Some browsers, Brave among them, sync between devices without keeping a copy in the cloud:
