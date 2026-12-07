@@ -1,0 +1,4 @@
+# Private signing key — never commit
+*.pem
+dist/
+node_modules/

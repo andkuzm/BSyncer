@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>BraveSyncer</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <h1>BraveSyncer <small>spike</small></h1>
+
+  <label for="redirect">Redirect URI (paste into OAuth client):</label>
+  <div class="row">
+    <input id="redirect" readonly>
+    <button id="copy" title="Copy">Copy</button>
+  </div>
+
+  <div class="buttons">
+    <button data-action="signIn">Sign in</button>
+    <button data-action="silentAuth">Test silent re-auth</button>
+    <button data-action="writeTest">Write test file</button>
+    <button data-action="readTest">Read test file</button>
+    <button data-action="list">List appData</button>
+    <button data-action="signOut">Sign out</button>
+  </div>
+
+  <pre id="out">Ready.</pre>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

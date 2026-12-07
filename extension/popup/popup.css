@@ -1,0 +1,24 @@
+body {
+  width: 360px;
+  margin: 0;
+  padding: 12px;
+  font: 13px/1.4 system-ui, sans-serif;
+  color: #1f1f1f;
+}
+h1 { font-size: 15px; margin: 0 0 10px; }
+h1 small { font-weight: normal; color: #888; }
+label { display: block; margin-bottom: 4px; color: #555; }
+.row { display: flex; gap: 6px; margin-bottom: 10px; }
+.row input { flex: 1; font: 11px monospace; padding: 4px; }
+.buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; }
+button { padding: 6px; cursor: pointer; }
+pre {
+  background: #f4f4f4;
+  padding: 8px;
+  max-height: 220px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+  margin: 0;
+}
+pre.error { background: #fde8e8; color: #9b1c1c; }
