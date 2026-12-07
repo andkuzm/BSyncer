@@ -160,14 +160,13 @@ async function backupExtensionsInner(device) {
   return { status: 'saved', counts, createdAt };
 }
 
-/** Back up every data type. `force` only affects the bookmarks shrink check. */
-export async function backupAll({ force = false } = {}) {
-  return exclusive(async () => {
-    const device = await getDevice();
-    const extensions = await backupExtensionsInner(device);
-    const bookmarks = await backupBookmarksInner(device, { force });
-    return { bookmarks, extensions };
-  });
+/** `force` skips the "much smaller than the stored backup" check. */
+export async function backupBookmarks({ force = false } = {}) {
+  return exclusive(async () => backupBookmarksInner(await getDevice(), { force }));
+}
+
+export async function backupExtensions() {
+  return exclusive(async () => backupExtensionsInner(await getDevice()));
 }
 
 export async function getBackupStatus() {

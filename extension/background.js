@@ -4,7 +4,8 @@ import { getAccessToken, clearToken, getAccountEmail } from './lib/auth.js';
 import { listAll, writeJson, readJson } from './lib/drive.js';
 import { getDevice, updateDevice } from './lib/device.js';
 import {
-  backupAll,
+  backupBookmarks,
+  backupExtensions,
   getBackupStatus,
   listSnapshots,
   previewRestore,
@@ -23,7 +24,8 @@ const handlers = {
   }),
   updateDevice: async ({ args }) => updateDevice(args),
   backupStatus: async () => getBackupStatus(),
-  backupAll: async ({ args }) => backupAll(args),
+  backupBookmarks: async ({ args }) => backupBookmarks(args),
+  backupExtensions: async () => backupExtensions(),
   listSnapshots: async ({ args }) => listSnapshots(args),
   previewRestore: async ({ args }) => previewRestore(args),
   applyRestore: async ({ args }) => applyRestore(args),

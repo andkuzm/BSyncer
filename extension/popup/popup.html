@@ -27,17 +27,13 @@
   </section>
 
   <section>
-    <h2>Backup</h2>
-    <p id="bmStatus" class="muted">Bookmarks: loading…</p>
-    <p id="extStatus" class="muted">Extensions: loading…</p>
+    <h2>Bookmarks</h2>
+    <p id="bmStatus" class="muted">Loading…</p>
     <div class="row">
-      <button id="backup" class="primary">Back up now</button>
-      <button id="forceBackup" class="danger" hidden>Back up bookmarks anyway</button>
+      <button id="bmBackup" class="primary">Back up bookmarks</button>
+      <button id="bmForceBackup" class="danger" hidden>Back up anyway</button>
     </div>
-  </section>
-
-  <section>
-    <h2>Restore bookmarks</h2>
+    <h3>Restore</h3>
     <label>From
       <select id="snapshot"><option value="">Loading…</option></select>
     </label>
@@ -55,7 +51,12 @@
   </section>
 
   <section>
-    <h2>Restore extensions</h2>
+    <h2>Extensions</h2>
+    <p id="extStatus" class="muted">Loading…</p>
+    <div class="row">
+      <button id="extBackup" class="primary">Back up extensions</button>
+    </div>
+    <h3>Restore</h3>
     <label>From
       <select id="extSnapshot"><option value="">Loading…</option></select>
     </label>

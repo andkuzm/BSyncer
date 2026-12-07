@@ -67,13 +67,13 @@ async function loadBackups() {
   const status = await call('backupStatus');
   const b = status.bookmarks;
   $('bmStatus').textContent = b
-    ? `Bookmarks: ${fmtDate(b.createdAt)} from ${b.deviceName} (${fmtCounts(b.counts)})`
-    : 'Bookmarks: no backup yet.';
+    ? `Last backup: ${fmtDate(b.createdAt)} from ${b.deviceName} (${fmtCounts(b.counts)})`
+    : 'No backup yet.';
   const mine = status.extensions.find((e) => e.thisDevice);
   const others = status.extensions.length - (mine ? 1 : 0);
   $('extStatus').textContent =
-    (mine ? `Extensions: ${fmtDate(mine.createdAt)} (${fmtExt(mine.counts)})` : 'Extensions: no backup from this device yet.') +
-    (others ? ` · ${others} other device${others > 1 ? 's' : ''}` : '');
+    (mine ? `This device: ${fmtDate(mine.createdAt)} (${fmtExt(mine.counts)})` : 'No backup from this device yet.') +
+    (others ? ` · lists from ${others} other device${others > 1 ? 's' : ''}` : '');
 
   const [bmSnaps, extSnaps] = await Promise.all([
     call('listSnapshots', { type: 'bookmarks' }),
@@ -113,36 +113,29 @@ $('saveDevice').addEventListener('click', (e) =>
   }),
 );
 
-// ---------- backup ----------
+// ---------- bookmarks ----------
 
-async function backup(force) {
-  const r = await call('backupAll', { force });
-  $('forceBackup').hidden = true;
-  const lines = [];
-
-  const e = r.extensions;
-  lines.push(e.status === 'unchanged' ? `Extensions: unchanged (${fmtExt(e.counts)}).` : `Extensions: saved ${fmtExt(e.counts)}.`);
-
-  const b = r.bookmarks;
-  if (b.status === 'unchanged') lines.push(`Bookmarks: unchanged (${fmtCounts(b.counts)}).`);
-  else if (b.status === 'saved') lines.push(`Bookmarks: saved ${fmtCounts(b.counts)}.`);
+async function backupBookmarks(force) {
+  const b = await call('backupBookmarks', { force });
+  $('bmForceBackup').hidden = true;
+  if (b.status === 'unchanged') show(`Bookmarks unchanged since the last backup (${fmtCounts(b.counts)}).`);
+  else if (b.status === 'saved') show(`Backed up ${fmtCounts(b.counts)}.`);
   else if (b.status === 'confirm') {
-    lines.push(
-      `Bookmarks: NOT saved. This browser has much less than the stored backup:\n` +
+    show(
+      `NOT saved. This browser has much less than the stored backup:\n` +
         `  here:   ${fmtCounts(b.local)}\n` +
-        `  backup: ${fmtCounts(b.remote)} (from ${b.remoteDevice})\n` +
+        `  backup: ${fmtCounts(b.remote)} (from ${b.remoteDevice})\n\n` +
         `On a new browser, restore first. Back up anyway only if the deletions are intended.`,
+      true,
     );
-    $('forceBackup').hidden = false;
+    $('bmForceBackup').hidden = false;
+    return;
   }
-  show(lines.join('\n'), b.status === 'confirm');
   await loadBackups();
 }
 
-$('backup').addEventListener('click', (e) => run(e.target, 'Backing up', () => backup(false)));
-$('forceBackup').addEventListener('click', (e) => run(e.target, 'Backing up', () => backup(true)));
-
-// ---------- bookmarks restore ----------
+$('bmBackup').addEventListener('click', (e) => run(e.target, 'Backing up bookmarks', () => backupBookmarks(false)));
+$('bmForceBackup').addEventListener('click', (e) => run(e.target, 'Backing up bookmarks', () => backupBookmarks(true)));
 
 $('snapshot').addEventListener('change', resetPreview);
 $('mode').addEventListener('change', resetPreview);
@@ -175,7 +168,19 @@ $('apply').addEventListener('click', (e) =>
   }),
 );
 
-// ---------- extensions restore ----------
+// ---------- extensions ----------
+
+$('extBackup').addEventListener('click', (e) =>
+  run(e.target, 'Backing up extensions', async () => {
+    const r = await call('backupExtensions');
+    show(
+      r.status === 'unchanged'
+        ? `Extensions unchanged since the last backup (${fmtExt(r.counts)}).`
+        : `Backed up ${fmtExt(r.counts)}.`,
+    );
+    await loadBackups();
+  }),
+);
 
 let extMissingUrls = [];
 
