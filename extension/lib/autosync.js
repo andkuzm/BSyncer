@@ -4,8 +4,11 @@
 //   - any local change      → push after `addDelaySec` (debounced: each change restarts it)
 //   - a local deletion      → push no earlier than `deleteDelayMin` after the LAST deletion
 //                              (pending additions wait too; a push is always the full tree)
-//   - every `pullIntervalMin` → pull changes from other devices (pushes too unless a deletion is waiting)
-//   - browser startup        → pull (+ push unless a deletion is waiting)
+//   - only if `pullEnabled` (off by default):
+//       every `pullIntervalMin` and on browser startup → pull changes from other devices
+//       (pushes too unless a deletion is waiting)
+//   Otherwise other devices' changes arrive on "Sync now", or together with this device's
+//   own uploads (a push always pulls first, so it never overwrites other devices' changes).
 // Alarms are used instead of timers because the service worker can be stopped at any time.
 import { getSyncState, syncNow, isApplyingRemote } from './sync.js';
 
@@ -16,7 +19,7 @@ const PUSH_ALARM = 'bsyncer-push';
 const PULL_ALARM = 'bsyncer-pull';
 const BUSY_RETRY_MS = 60_000;
 
-export const DEFAULT_SETTINGS = { addDelaySec: 30, deleteDelayMin: 5, pullIntervalMin: 5 };
+export const DEFAULT_SETTINGS = { addDelaySec: 30, deleteDelayMin: 5, pullEnabled: false, pullIntervalMin: 5 };
 // chrome.alarms fire at most every 30 s.
 const LIMITS = { addDelaySec: [30, 3600], deleteDelayMin: [0.5, 1440], pullIntervalMin: [1, 1440] };
 
@@ -31,6 +34,7 @@ export async function saveSettings(input) {
     const v = Number(input?.[key]);
     if (Number.isFinite(v)) settings[key] = Math.min(max, Math.max(min, v));
   }
+  if (typeof input?.pullEnabled === 'boolean') settings.pullEnabled = input.pullEnabled;
   await chrome.storage.local.set({ [SETTINGS_KEY]: settings });
   await ensureAlarms();
   return settings;
@@ -70,9 +74,11 @@ export async function ensureAlarms() {
     await updateBadge();
     return;
   }
-  const { pullIntervalMin } = await getSettings();
+  const { pullEnabled, pullIntervalMin } = await getSettings();
   const existing = await chrome.alarms.get(PULL_ALARM);
-  if (!existing || existing.periodInMinutes !== pullIntervalMin) {
+  if (!pullEnabled) {
+    if (existing) await chrome.alarms.clear(PULL_ALARM);
+  } else if (!existing || existing.periodInMinutes !== pullIntervalMin) {
     await chrome.alarms.create(PULL_ALARM, { delayInMinutes: pullIntervalMin, periodInMinutes: pullIntervalMin });
   }
   await updateBadge();
@@ -149,7 +155,10 @@ export function registerAutoSync() {
   chrome.alarms.onAlarm.addListener((alarm) => onAlarm(alarm));
   chrome.runtime.onStartup.addListener(async () => {
     await ensureAlarms();
-    if ((await getSyncState()).enabled) await runSync({ allowPush: !(await deletionPending(await getSettings())) });
+    const settings = await getSettings();
+    if (settings.pullEnabled && (await getSyncState()).enabled) {
+      await runSync({ allowPush: !(await deletionPending(settings)) });
+    }
   });
   chrome.runtime.onInstalled.addListener(() => ensureAlarms());
 }

@@ -1,5 +1,6 @@
-const FIELDS = ['addDelaySec', 'deleteDelayMin', 'pullIntervalMin'];
-const status = document.getElementById('status');
+const NUMBER_FIELDS = ['addDelaySec', 'deleteDelayMin', 'pullIntervalMin'];
+const $ = (id) => document.getElementById(id);
+const status = $('status');
 
 async function call(type, args) {
   const res = await chrome.runtime.sendMessage({ type, args });
@@ -7,12 +8,21 @@ async function call(type, args) {
   return res.result;
 }
 
-function fill(settings) {
-  for (const f of FIELDS) document.getElementById(f).value = settings[f];
+function syncPullField() {
+  $('pullIntervalMin').disabled = !$('pullEnabled').checked;
 }
 
-document.getElementById('save').addEventListener('click', async () => {
-  const input = Object.fromEntries(FIELDS.map((f) => [f, document.getElementById(f).value]));
+function fill(settings) {
+  for (const f of NUMBER_FIELDS) $(f).value = settings[f];
+  $('pullEnabled').checked = !!settings.pullEnabled;
+  syncPullField();
+}
+
+$('pullEnabled').addEventListener('change', syncPullField);
+
+$('save').addEventListener('click', async () => {
+  const input = Object.fromEntries(NUMBER_FIELDS.map((f) => [f, $(f).value]));
+  input.pullEnabled = $('pullEnabled').checked;
   try {
     fill(await call('saveSettings', input)); // shows values after clamping to limits
     status.textContent = 'Saved.';

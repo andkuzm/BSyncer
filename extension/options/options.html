@@ -35,9 +35,19 @@
   </div>
 
   <div class="field">
+    <label for="pullEnabled">Check other devices automatically</label>
+    <input id="pullEnabled" type="checkbox">
+    <span class="hint">
+      Off by default: changes from other devices arrive when you press "Sync now" in the popup,
+      or together with this browser's own uploads (an upload always takes in other devices'
+      changes first, so it never overwrites them). When on, BSyncer also checks on a timer and
+      when Brave starts.
+    </span>
+  </div>
+
+  <div class="field">
     <label for="pullIntervalMin">Check other devices every (minutes)</label>
     <input id="pullIntervalMin" type="number" min="1" max="1440" step="1">
-    <span class="hint">How often this browser looks for changes made on other devices.</span>
   </div>
 
   <button id="save">Save</button><span id="status"></span>
