@@ -7,7 +7,13 @@
 - [x] Installed extensions: per-device list, compare with this browser, Web Store links for missing ones, re-apply on/off
 - [x] Bookmarks auto-sync per save: "Auto-sync" saves are live copies devices follow (three-way sync,
       delayed deletion upload, shrink guard, options page); regular backups stay fixed
-- [ ] Delete / rename auto-sync saves from the popup
+- [x] Delete backups and auto-sync saves from the popup
+- [x] Automatic backups on browser close (best effort, repeated at next start); limit per device or overall
+- [x] Optional sync when Brave starts
+- [ ] Rename auto-sync saves (currently labelled by creating device and date)
+- [ ] Settings are per browser: two devices with different automatic-backup limit scopes prune
+      differently (a device set to "across all devices" also prunes other devices' automatic backups).
+      Consider storing the retention policy in the manifest so it's shared.
 
 ## Next
 - [ ] **brave://flags** (per device or shared — TBD)

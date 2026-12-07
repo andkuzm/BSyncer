@@ -1,4 +1,6 @@
-const NUMBER_FIELDS = ['addDelaySec', 'deleteDelayMin', 'pullIntervalMin'];
+const NUMBER_FIELDS = ['addDelaySec', 'deleteDelayMin', 'pullIntervalMin', 'autoBackupLimit'];
+const CHECKBOXES = ['pullEnabled', 'syncOnStartup', 'backupOnClose'];
+const SELECTS = ['autoBackupLimitScope'];
 const $ = (id) => document.getElementById(id);
 const status = $('status');
 
@@ -14,15 +16,18 @@ function syncPullField() {
 
 function fill(settings) {
   for (const f of NUMBER_FIELDS) $(f).value = settings[f];
-  $('pullEnabled').checked = !!settings.pullEnabled;
+  for (const f of CHECKBOXES) $(f).checked = !!settings[f];
+  for (const f of SELECTS) $(f).value = settings[f];
   syncPullField();
 }
 
 $('pullEnabled').addEventListener('change', syncPullField);
 
 $('save').addEventListener('click', async () => {
-  const input = Object.fromEntries(NUMBER_FIELDS.map((f) => [f, $(f).value]));
-  input.pullEnabled = $('pullEnabled').checked;
+  const input = {};
+  for (const f of NUMBER_FIELDS) input[f] = $(f).value;
+  for (const f of CHECKBOXES) input[f] = $(f).checked;
+  for (const f of SELECTS) input[f] = $(f).value;
   try {
     fill(await call('saveSettings', input)); // shows values after clamping to limits
     status.textContent = 'Saved.';

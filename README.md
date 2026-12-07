@@ -14,7 +14,8 @@ extension/          ← load this folder unpacked
   lib/bookmarks.js  ← collect bookmark tree; apply snapshot (merge / import / replace, dry-run preview)
   lib/extensions.js ← installed extensions list; compare and re-apply on/off
   lib/sync.js       ← backup / restore / auto-sync rounds, manifest.json, snapshot retention, safety copies
-  lib/autosync.js   ← auto-sync scheduling: bookmark listeners, alarms, settings, badge
+  lib/autosync.js   ← scheduling: auto-sync listeners and alarms, backups on browser close/start, badge
+  lib/settings.js   ← user settings (options page)
   options/          ← settings page (auto-sync delays)
   popup/            ← UI (debug section has auth tests and wipe buttons)
 scripts/

@@ -4,18 +4,20 @@
   <meta charset="UTF-8">
   <title>BSyncer settings</title>
   <style>
-    body { font: 14px/1.5 system-ui, sans-serif; color: #1f1f1f; max-width: 560px; margin: 32px auto; padding: 0 16px; }
+    body { font: 14px/1.5 system-ui, sans-serif; color: #1f1f1f; max-width: 600px; margin: 32px auto; padding: 0 16px; }
     h1 { font-size: 20px; }
-    h2 { font-size: 15px; margin-top: 24px; }
-    .field { display: grid; grid-template-columns: 1fr 110px; gap: 4px 12px; align-items: center; margin: 12px 0; }
-    .field input { padding: 4px 6px; font: inherit; }
+    h2 { font-size: 15px; margin-top: 28px; border-bottom: 1px solid #e5e5e5; padding-bottom: 4px; }
+    .field { display: grid; grid-template-columns: 1fr 140px; gap: 4px 12px; align-items: center; margin: 12px 0; }
+    .field input[type=number], .field select { padding: 4px 6px; font: inherit; }
+    .field input[type=checkbox] { justify-self: start; width: 16px; height: 16px; }
     .hint { grid-column: 1 / -1; color: #666; font-size: 12px; }
-    button { padding: 6px 14px; font: inherit; cursor: pointer; background: #fb542b; color: #fff; border: 1px solid #e0461f; border-radius: 3px; }
+    button { padding: 6px 14px; font: inherit; cursor: pointer; background: #fb542b; color: #fff; border: 1px solid #e0461f; border-radius: 3px; margin-top: 16px; }
     #status { margin-left: 10px; color: #666; }
   </style>
 </head>
 <body>
   <h1>BSyncer settings</h1>
+  <p class="hint">These settings apply to this browser only.</p>
 
   <h2>Bookmarks auto-sync</h2>
 
@@ -35,19 +37,55 @@
   </div>
 
   <div class="field">
+    <label for="syncOnStartup">Sync when Brave starts</label>
+    <input id="syncOnStartup" type="checkbox">
+    <span class="hint">If this browser follows an auto-sync save, sync with it once each time Brave starts.</span>
+  </div>
+
+  <div class="field">
     <label for="pullEnabled">Check other devices automatically</label>
     <input id="pullEnabled" type="checkbox">
     <span class="hint">
       Off by default: changes from other devices arrive when you press "Sync now" in the popup,
       or together with this browser's own uploads (an upload always takes in other devices'
-      changes first, so it never overwrites them). When on, BSyncer also checks on a timer and
-      when Brave starts.
+      changes first, so it never overwrites them). When on, BSyncer also checks on a timer.
     </span>
   </div>
 
   <div class="field">
     <label for="pullIntervalMin">Check other devices every (minutes)</label>
     <input id="pullIntervalMin" type="number" min="1" max="1440" step="1">
+  </div>
+
+  <h2>Automatic backups</h2>
+
+  <div class="field">
+    <label for="backupOnClose">Back up when Brave closes</label>
+    <input id="backupOnClose" type="checkbox">
+    <span class="hint">
+      Backs up bookmarks and extensions when the last Brave window closes. Brave can exit before
+      the upload finishes, so the backup is also made when Brave next starts. Nothing is saved
+      if nothing changed since the last backup, and a bookmarks backup is skipped if it would be
+      much smaller than the stored one.
+    </span>
+  </div>
+
+  <div class="field">
+    <label for="autoBackupLimit">Keep automatic backups</label>
+    <input id="autoBackupLimit" type="number" min="1" max="100" step="1">
+  </div>
+
+  <div class="field">
+    <label for="autoBackupLimitScope">Count the limit</label>
+    <select id="autoBackupLimitScope">
+      <option value="device">per device</option>
+      <option value="global">across all devices</option>
+    </select>
+    <span class="hint">
+      Per device: each device keeps its own newest automatic backups. Across all devices: only the
+      newest ones overall are kept, whichever device made them. Older automatic backups are deleted
+      when a new one is made. Manual backups are kept until you delete them.
+    </span>
   </div>
 
   <button id="save">Save</button><span id="status"></span>

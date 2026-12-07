@@ -1,4 +1,5 @@
-// Auto-sync scheduling: bookmark change listeners, alarms, settings, toolbar badge.
+// Scheduling: auto-sync (bookmark change listeners, alarms), automatic backups on browser
+// close / start, settings, toolbar badge.
 //
 // Timing rules (all configurable in the options page):
 //   - any local change      → push after `addDelaySec` (debounced: each change restarts it)
@@ -9,36 +10,28 @@
 //       (pushes too unless a deletion is waiting)
 //   Otherwise other devices' changes arrive on "Sync now", or together with this device's
 //   own uploads (a push always pulls first, so it never overwrites other devices' changes).
+//   - `syncOnStartup` (off by default): one sync round when Brave starts
+//   - `backupOnClose` (off by default): automatic backup when the last window closes.
+//       Extensions get no reliable shutdown event and Brave may exit before the upload ends,
+//       so the backup also runs at the next start (unchanged data is skipped, so a backup
+//       that did finish at close isn't duplicated).
 // Alarms are used instead of timers because the service worker can be stopped at any time.
-import { getSyncState, syncNow, isApplyingRemote } from './sync.js';
+import { getSyncState, syncNow, isApplyingRemote, autoBackup } from './sync.js';
+import { getSettings, storeSettings } from './settings.js';
+
+export { getSettings };
 
 // Following an auto-sync save (state from before per-save sync has no syncId and counts as off).
 const isSyncing = (state) => !!(state.enabled && state.syncId);
 
-const SETTINGS_KEY = 'settings';
 const DELETION_KEY = 'autoSyncLastDeletionAt';
 const PUSH_AT_KEY = 'autoSyncPushAt';
 const PUSH_ALARM = 'bsyncer-push';
 const PULL_ALARM = 'bsyncer-pull';
 const BUSY_RETRY_MS = 60_000;
 
-export const DEFAULT_SETTINGS = { addDelaySec: 30, deleteDelayMin: 5, pullEnabled: false, pullIntervalMin: 5 };
-// chrome.alarms fire at most every 30 s.
-const LIMITS = { addDelaySec: [30, 3600], deleteDelayMin: [0.5, 1440], pullIntervalMin: [1, 1440] };
-
-export async function getSettings() {
-  const stored = (await chrome.storage.local.get(SETTINGS_KEY))[SETTINGS_KEY] ?? {};
-  return { ...DEFAULT_SETTINGS, ...stored };
-}
-
 export async function saveSettings(input) {
-  const settings = await getSettings();
-  for (const [key, [min, max]] of Object.entries(LIMITS)) {
-    const v = Number(input?.[key]);
-    if (Number.isFinite(v)) settings[key] = Math.min(max, Math.max(min, v));
-  }
-  if (typeof input?.pullEnabled === 'boolean') settings.pullEnabled = input.pullEnabled;
-  await chrome.storage.local.set({ [SETTINGS_KEY]: settings });
+  const settings = await storeSettings(input);
   await ensureAlarms();
   return settings;
 }
@@ -148,6 +141,25 @@ export async function syncFromPopup({ force = false } = {}) {
   }
 }
 
+// ---------- browser start / close ----------
+
+async function onBrowserStart() {
+  await ensureAlarms();
+  const settings = await getSettings();
+  // Fallback for a close-time backup that Brave's shutdown cut off.
+  if (settings.backupOnClose) await autoBackup({ trigger: 'start' });
+  if ((settings.syncOnStartup || settings.pullEnabled) && isSyncing(await getSyncState())) {
+    await runSync({ allowPush: !(await deletionPending(settings)) });
+  }
+}
+
+async function onWindowClosed() {
+  const settings = await getSettings();
+  if (!settings.backupOnClose) return;
+  const open = await chrome.windows.getAll({ windowTypes: ['normal'] });
+  if (open.length === 0) await autoBackup({ trigger: 'close' });
+}
+
 /** Must be called synchronously at service-worker start (MV3 listener rules). */
 export function registerAutoSync() {
   chrome.bookmarks.onCreated.addListener(() => onLocalChange('create'));
@@ -156,12 +168,7 @@ export function registerAutoSync() {
   chrome.bookmarks.onChildrenReordered.addListener(() => onLocalChange('move'));
   chrome.bookmarks.onRemoved.addListener(() => onLocalChange('remove'));
   chrome.alarms.onAlarm.addListener((alarm) => onAlarm(alarm));
-  chrome.runtime.onStartup.addListener(async () => {
-    await ensureAlarms();
-    const settings = await getSettings();
-    if (settings.pullEnabled && isSyncing(await getSyncState())) {
-      await runSync({ allowPush: !(await deletionPending(settings)) });
-    }
-  });
+  chrome.runtime.onStartup.addListener(() => onBrowserStart());
+  chrome.windows.onRemoved.addListener(() => onWindowClosed());
   chrome.runtime.onInstalled.addListener(() => ensureAlarms());
 }

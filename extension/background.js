@@ -17,6 +17,8 @@ import {
   createSyncSave,
   followSyncSave,
   stopSync,
+  deleteSnapshot,
+  getLastAutoBackup,
 } from './lib/sync.js';
 import { registerAutoSync, ensureAlarms, getSettings, saveSettings, getPending, syncFromPopup } from './lib/autosync.js';
 
@@ -30,7 +32,18 @@ const handlers = {
     account: await getAccountEmail(),
   }),
   updateDevice: async ({ args }) => updateDevice(args),
-  backupStatus: async () => ({ ...(await getBackupStatus()), pending: await getPending() }),
+  backupStatus: async () => ({
+    ...(await getBackupStatus()),
+    pending: await getPending(),
+    lastAutoBackup: await getLastAutoBackup(),
+  }),
+  deleteSnapshot: async ({ args }) => {
+    try {
+      return await deleteSnapshot(args);
+    } finally {
+      await ensureAlarms(); // deleting the followed auto-sync save stops syncing
+    }
+  },
   // With "Auto-sync" ticked, a backup creates a live auto-sync save instead of a fixed copy.
   backupBookmarks: async ({ args }) => {
     if (!args.autoSync) return backupBookmarks(args);

@@ -7,7 +7,8 @@
 //     data.syncSaves:   { [syncId]: { createdAt, createdBy, head: { file, hash, counts, updatedAt, deviceId } } }
 //     data.extensions:  { [deviceId]: { latest, hash, counts, createdAt } } one list per device
 //   snapshots/<type>/<iso>_<kind>_<dev8>.json      fixed copies
-//     kind = backup       regular backup
+//     kind = backup       manual backup (kept until the user deletes it)
+//     kind = auto         automatic backup (browser close/start); limited per device or overall
 //     kind = pre-restore  copy of local bookmarks taken right before a restore
 //     kind = pre-wipe     copy taken right before the debug "delete local bookmarks"
 //   syncs/<syncId>/<iso>_<dev8>.json               versions of an auto-sync save (head + a few older)
@@ -22,10 +23,13 @@ import { getDevice } from './device.js';
 import { collectBookmarks, applyBookmarks, applyThreeWay, clearBookmarks, countRoots } from './bookmarks.js';
 import { collectExtensions, countExtensions, hashInput, compareExtensions, applyExtensionStates } from './extensions.js';
 import { readJson, writeJson, createJson, listAll, readJsonById, deleteFile } from './drive.js';
+import { getSettings } from './settings.js';
 
 const FORMAT = 1;
 const MANIFEST = 'manifest.json';
-const KEEP = { backup: 10, 'pre-restore': 5, 'pre-wipe': 5 };
+// Safety copies kept per kind. Manual backups aren't pruned; automatic ones follow the settings.
+const KEEP_SAFETY = { 'pre-restore': 5, 'pre-wipe': 5 };
+const BACKUP_KINDS = new Set(['backup', 'auto']);
 const KEEP_SYNC_VERSIONS = 5;
 const SYNC_PREFIX = 'syncs/';
 const SYNC_REF = 'sync:'; // snapshot ids of the form "sync:<syncId>" refer to an auto-sync save's head
@@ -115,12 +119,29 @@ async function listSnapshotFiles(type) {
     .sort((a, b) => b.name.localeCompare(a.name)); // newest first (ISO names sort by time)
 }
 
+/**
+ * Retention: safety copies per kind (KEEP_SAFETY), automatic backups by the
+ * "autoBackupLimit" setting — per device, or across all devices. Manual backups are
+ * kept until the user deletes them. Files the manifest points to are never pruned.
+ */
 async function prune(type, manifest) {
   const keep = protectedNames(manifest, type);
+  const { autoBackupLimit, autoBackupLimitScope } = await getSettings();
   const seen = {};
   for (const f of await listSnapshotFiles(type)) {
-    seen[f.kind] = (seen[f.kind] ?? 0) + 1;
-    if (seen[f.kind] > (KEEP[f.kind] ?? 10) && !keep.has(f.name)) await deleteFile(f.id, auth);
+    let group;
+    let limit;
+    if (f.kind === 'auto') {
+      group = autoBackupLimitScope === 'global' ? 'auto' : `auto:${f.devicePrefix}`;
+      limit = autoBackupLimit;
+    } else if (KEEP_SAFETY[f.kind]) {
+      group = f.kind;
+      limit = KEEP_SAFETY[f.kind];
+    } else {
+      continue;
+    }
+    seen[group] = (seen[group] ?? 0) + 1;
+    if (seen[group] > limit && !keep.has(f.name)) await deleteFile(f.id, auth);
   }
 }
 
@@ -196,7 +217,7 @@ async function withApplying(fn) {
 
 // ---------- backup ----------
 
-async function backupBookmarksInner(device, { force }) {
+async function backupBookmarksInner(device, { force, kind = 'backup' }) {
   const roots = await collectBookmarks();
   const counts = countRoots(roots);
   const hash = await sha256(roots);
@@ -211,7 +232,7 @@ async function backupBookmarksInner(device, { force }) {
   if (!force && current && total(counts) < total(current.counts) * SHRINK_CONFIRM_RATIO) {
     return { status: 'confirm', local: counts, remote: current.counts, remoteDevice: deviceName(manifest, current.deviceId) };
   }
-  const { name, createdAt } = await writeSnapshot('bookmarks', 'backup', device, roots, hash, counts);
+  const { name, createdAt } = await writeSnapshot('bookmarks', kind, device, roots, hash, counts);
   manifest.data.bookmarks = { latest: name, hash, counts, createdAt, deviceId: device.id };
   touchDevice(manifest, device);
   await writeJson(MANIFEST, manifest, auth);
@@ -219,7 +240,7 @@ async function backupBookmarksInner(device, { force }) {
   return { status: 'saved', counts, createdAt };
 }
 
-async function backupExtensionsInner(device) {
+async function backupExtensionsInner(device, { kind = 'backup' } = {}) {
   const list = await collectExtensions();
   const counts = countExtensions(list);
   const hash = await sha256(hashInput(list));
@@ -232,7 +253,7 @@ async function backupExtensionsInner(device) {
     await writeJson(MANIFEST, manifest, auth);
     return { status: 'unchanged', counts };
   }
-  const { name, createdAt } = await writeSnapshot('extensions', 'backup', device, list, hash, counts);
+  const { name, createdAt } = await writeSnapshot('extensions', kind, device, list, hash, counts);
   manifest.data.extensions[device.id] = { latest: name, hash, counts, createdAt };
   await writeJson(MANIFEST, manifest, auth);
   await prune('extensions', manifest);
@@ -246,6 +267,34 @@ export async function backupBookmarks({ force = false } = {}) {
 
 export async function backupExtensions() {
   return exclusive(async () => backupExtensionsInner(await getDevice()));
+}
+
+const AUTO_BACKUP_KEY = 'lastAutoBackup';
+
+/**
+ * Automatic backup of bookmarks and extensions (browser close / start). Never shows a
+ * sign-in window, skips unchanged data, and doesn't overwrite a much larger stored
+ * bookmarks backup. Outcome is kept in local storage for the popup.
+ */
+export async function autoBackup({ trigger }) {
+  if (busy) return { status: 'busy' };
+  let result;
+  try {
+    result = await exclusive(async () => {
+      const device = await getDevice();
+      const extensions = await backupExtensionsInner(device, { kind: 'auto' });
+      const bookmarks = await backupBookmarksInner(device, { force: false, kind: 'auto' });
+      return { status: 'done', bookmarks: bookmarks.status, extensions: extensions.status };
+    }, BACKGROUND);
+  } catch (err) {
+    result = { status: 'error', error: String(err?.message || err) };
+  }
+  await chrome.storage.local.set({ [AUTO_BACKUP_KEY]: { at: now(), trigger, ...result } });
+  return result;
+}
+
+export async function getLastAutoBackup() {
+  return (await chrome.storage.local.get(AUTO_BACKUP_KEY))[AUTO_BACKUP_KEY] ?? null;
 }
 
 export async function getBackupStatus() {
@@ -292,7 +341,7 @@ export async function listSnapshots({ type }) {
   }));
   // Safety copies are newer than the backup after any restore, so plain
   // newest-first order would preselect a safety copy instead of the backup.
-  const rank = (s) => (s.latest ? 0 : s.kind === 'backup' ? 1 : 2);
+  const rank = (s) => (s.latest ? 0 : BACKUP_KINDS.has(s.kind) ? 1 : 2);
   snaps.sort((a, b) => rank(a) - rank(b)); // stable: keeps newest-first within a group
   if (type !== 'bookmarks') return snaps;
 
@@ -443,6 +492,63 @@ export async function followSyncSave({ snapshotId }) {
 /** Stop following; local bookmarks and the save in Drive stay as they are. */
 export async function stopSync() {
   return setSyncState({ enabled: false, paused: null, lastError: null });
+}
+
+// ---------- deleting backups ----------
+
+/** Point a manifest entry at the newest remaining backup file, or drop it. */
+async function repoint(type, files, pick) {
+  const next = files.filter((f) => BACKUP_KINDS.has(f.kind) && pick(f))[0]; // newest first
+  if (!next) return null;
+  const s = await loadSnapshot(type, next.id);
+  return { latest: next.name, hash: s.hash, counts: s.counts, createdAt: s.createdAt, deviceId: s.device?.id };
+}
+
+/**
+ * Delete a backup or an auto-sync save.
+ *  - "sync:<id>": removes every version of that save; devices following it will report
+ *    that it no longer exists (this device stops following it)
+ *  - a snapshot file: if the manifest pointed at it, it now points at the next newest backup
+ */
+export async function deleteSnapshot({ type, snapshotId }) {
+  return exclusive(async () => {
+    const manifest = await readManifest();
+
+    if (snapshotId?.startsWith(SYNC_REF)) {
+      const syncId = snapshotId.slice(SYNC_REF.length);
+      const versions = (await listAll(auth)).filter((f) => f.name.startsWith(`${SYNC_PREFIX}${syncId}/`));
+      for (const f of versions) await deleteFile(f.id, auth);
+      delete manifest.data.syncSaves[syncId];
+      await writeJson(MANIFEST, manifest, auth);
+      const state = await getSyncState();
+      if (state.syncId === syncId) await setSyncState({ enabled: false, syncId: null, paused: null });
+      return { deleted: versions.length, kind: 'sync' };
+    }
+
+    const files = await listSnapshotFiles(type);
+    const file = files.find((f) => f.id === snapshotId);
+    if (!file) throw new Error('That backup no longer exists');
+    await deleteFile(file.id, auth);
+    const rest = files.filter((f) => f.id !== file.id);
+
+    if (type === 'bookmarks' && manifest.data.bookmarks?.latest === file.name) {
+      const next = await repoint(type, rest, () => true);
+      if (next) manifest.data.bookmarks = next;
+      else delete manifest.data.bookmarks;
+      await writeJson(MANIFEST, manifest, auth);
+    }
+    if (type === 'extensions') {
+      const entry = Object.entries(manifest.data.extensions ?? {}).find(([, e]) => e.latest === file.name);
+      if (entry) {
+        const [deviceId] = entry;
+        const next = await repoint(type, rest, (f) => deviceId.startsWith(f.devicePrefix));
+        if (next) manifest.data.extensions[deviceId] = { latest: next.latest, hash: next.hash, counts: next.counts, createdAt: next.createdAt };
+        else delete manifest.data.extensions[deviceId];
+        await writeJson(MANIFEST, manifest, auth);
+      }
+    }
+    return { deleted: 1, kind: file.kind };
+  });
 }
 
 // ---------- extensions restore ----------

@@ -36,6 +36,7 @@ async function run(button, label, fn) {
 
 const KIND_LABEL = {
   backup: 'Backup',
+  auto: 'Automatic backup',
   sync: 'Auto-sync save',
   'pre-restore': 'Copy before restore',
   'pre-wipe': 'Copy before wipe',
@@ -86,8 +87,9 @@ function fillSnapshotSelect(select, snaps) {
       continue;
     }
     let label = `${fmtDate(s.modifiedTime)} · ${s.deviceName}`;
+    if (s.kind === 'auto') label += ' (automatic)';
     if (s.latest) label += ' (latest)';
-    if (s.kind === 'backup') {
+    if (s.kind === 'backup' || s.kind === 'auto') {
       const opt = new Option(label, s.id);
       backups.append(opt);
       if (s.latest && !preselect) preselect = opt;
@@ -154,6 +156,12 @@ async function loadBackups() {
   $('bmStatus').textContent = b
     ? `Last backup: ${fmtDate(b.createdAt)} from ${b.deviceName} (${fmtCounts(b.counts)})`
     : 'No backup yet.';
+  const auto = status.lastAutoBackup;
+  if (auto) {
+    const when = `${fmtDate(auto.at)} (on browser ${auto.trigger})`;
+    $('bmStatus').textContent +=
+      auto.status === 'error' ? ` · last automatic backup failed ${when}: ${auto.error}` : ` · last automatic backup ${when}`;
+  }
   renderSync(status);
   const mine = status.extensions.find((e) => e.thisDevice);
   const others = status.extensions.length - (mine ? 1 : 0);
@@ -481,6 +489,31 @@ confirmButton($('wipeLocal'), 'Deleting local bookmarks', async (show) => {
 confirmButton($('wipeDrive'), 'Deleting Drive data', async (show) => {
   const r = await call('wipeDriveData');
   show(`Deleted ${r.deleted} files from Drive.`);
+  await loadBackups();
+});
+
+// ---------- deleting backups ----------
+
+confirmButton($('bmDelete'), 'Deleting', async (show) => {
+  const select = $('snapshot');
+  const snapshotId = select.value;
+  if (!snapshotId) throw new Error('Nothing selected');
+  const label = select.selectedOptions[0]?.textContent ?? '';
+  const r = await call('deleteSnapshot', { type: 'bookmarks', snapshotId });
+  show(
+    r.kind === 'sync'
+      ? `Deleted the auto-sync save (${r.deleted} versions). Devices following it will show that it no longer exists.`
+      : `Deleted: ${label}`,
+  );
+  await loadBackups();
+});
+
+confirmButton($('extDelete'), 'Deleting', async (show) => {
+  const select = $('extSnapshot');
+  if (!select.value) throw new Error('Nothing selected');
+  const label = select.selectedOptions[0]?.textContent ?? '';
+  await call('deleteSnapshot', { type: 'extensions', snapshotId: select.value });
+  show(`Deleted: ${label}`);
   await loadBackups();
 });
 
