@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAkdYEU/CzgXa7VUcXJtbqienCcOs6++Wmu4+1galrW5m6gfRTstpYZocxlpTG4Gm5MhvXqZuNqgVEq6koV3hg9zxv+/D4fuP4p7pYyd8MWG7hhLeRVue4CebpIkQ1+aDzpZf/5xGqIxbqr4KIjFjlhSmoYr7vBI5Yf+ziyZk8RFtpoAmU9i9QUnCbGmc/w7a7ynnYjHHEf6QyGu3aVVBaCkz4A5D8EAxnCcJl89c3AvmbCprI7QUR8CKDyajAd7E/HVao0J7DhiND1oKh2jTVnDt6JpTaYJvB2KwyjpH00UBaCybU9hTSpm3pkz01S1Ti8Bk6gdnDrxCc3EmNz9iwgQIDAQAB",
-  "name": "BraveSyncer",
+  "name": "BSyncer",
   "version": "0.0.1",
   "description": "Back up and restore browser data (bookmarks, tabs, extensions) to your Google Drive.",
   "minimum_chrome_version": "116",
@@ -11,7 +11,7 @@
     "128": "icons/icon128.png"
   },
   "action": {
-    "default_title": "BraveSyncer",
+    "default_title": "BSyncer",
     "default_popup": "popup/popup.html",
     "default_icon": {
       "16": "icons/icon16.png",

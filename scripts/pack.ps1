@@ -1,4 +1,4 @@
-# Packs extension/ into dist/BraveSyncer-<version>.zip for Chrome Web Store upload.
+# Packs extension/ into dist/BSyncer-<version>.zip for Chrome Web Store upload.
 # Strips the "key" field from manifest.json (the store manages the key itself).
 # Uses forward-slash entry names (PS 5.1 Compress-Archive writes backslashes, which CWS rejects).
 $ErrorActionPreference = 'Stop'
@@ -10,7 +10,7 @@ $distDir = Join-Path $root 'dist'
 New-Item -ItemType Directory -Force $distDir | Out-Null
 
 $manifest = Get-Content (Join-Path $extDir 'manifest.json') -Raw | ConvertFrom-Json
-$zipPath  = Join-Path $distDir "BraveSyncer-$($manifest.version).zip"
+$zipPath  = Join-Path $distDir "BSyncer-$($manifest.version).zip"
 if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
 
 if ($manifest.PSObject.Properties.Name -contains 'key') { $manifest.PSObject.Properties.Remove('key') }

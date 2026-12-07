@@ -1,4 +1,4 @@
-# BraveSyncer (spike)
+# BSyncer (spike)
 
 Manifest V3 extension that backs up browser data to Google Drive's hidden `appDataFolder`.
 This first cut only checks that Google OAuth + Drive work in Brave.
@@ -13,13 +13,13 @@ extension/          ← load this folder unpacked
   popup/            ← test UI
 scripts/
   make-icons.ps1    ← regenerates placeholder icons
-  pack.ps1          ← builds dist/BraveSyncer-<version>.zip (strips "key")
+  pack.ps1          ← builds dist/BSyncer-<version>.zip (strips "key")
 ```
 
 ## Setup
 
 1. **Get a stable extension ID.**
-   Upload `dist/BraveSyncer-0.0.1.zip` as a draft in the
+   Upload `dist/BSyncer-0.0.1.zip` as a draft in the
    [Chrome Web Store dashboard](https://chrome.google.com/webstore/devconsole) (don't submit it).
    Copy the **Item ID**. Then open **Package → View public key** and add the key to `extension/manifest.json`:
    ```json
