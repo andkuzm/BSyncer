@@ -3,10 +3,11 @@
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAkdYEU/CzgXa7VUcXJtbqienCcOs6++Wmu4+1galrW5m6gfRTstpYZocxlpTG4Gm5MhvXqZuNqgVEq6koV3hg9zxv+/D4fuP4p7pYyd8MWG7hhLeRVue4CebpIkQ1+aDzpZf/5xGqIxbqr4KIjFjlhSmoYr7vBI5Yf+ziyZk8RFtpoAmU9i9QUnCbGmc/w7a7ynnYjHHEf6QyGu3aVVBaCkz4A5D8EAxnCcJl89c3AvmbCprI7QUR8CKDyajAd7E/HVao0J7DhiND1oKh2jTVnDt6JpTaYJvB2KwyjpH00UBaCybU9hTSpm3pkz01S1Ti8Bk6gdnDrxCc3EmNz9iwgQIDAQAB",
   "name": "BSyncer",
   "version": "0.0.1",
-  "description": "Back up and restore browser data (bookmarks, tabs, extensions) to your Google Drive.",
+  "description": "Back up, restore and sync your bookmarks and extensions list through your own Google Drive.",
   "minimum_chrome_version": "116",
   "icons": {
     "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
   },
@@ -15,7 +16,7 @@
     "default_popup": "popup/popup.html",
     "default_icon": {
       "16": "icons/icon16.png",
-      "48": "icons/icon48.png"
+      "32": "icons/icon32.png"
     }
   },
   "background": {
