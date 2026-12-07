@@ -21,6 +21,7 @@ select optgroup.synced, select option.synced { color: #c2410c; }
 option.following { font-weight: 700; }
 button.follow { color: #c2410c; border: 1px solid #c2410c; background: #fff7ed; border-radius: 3px; }
 .row + .row { margin-top: 6px; }
+#bmSyncActions { margin-top: 8px; }
 section { border-top: 1px solid #e5e5e5; padding: 8px 0; }
 label { display: block; margin-bottom: 6px; color: #555; }
 label select { display: block; width: 100%; margin-top: 2px; }
