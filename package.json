@@ -1,0 +1,12 @@
+{
+  "name": "bsyncer",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Browser extension that backs up and syncs Brave bookmarks and extensions via Google Drive",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "check": "node scripts/check-syntax.mjs",
+    "test": "node scripts/check-syntax.mjs && node --test \"tests/**/*.test.mjs\""
+  }
+}

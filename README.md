@@ -49,6 +49,19 @@ scripts/
 - Does `launchWebAuthFlow` sign-in work in Brave? (If Brave blocks it, check its Google-login setting for extensions.)
 - Does **silent re-auth** (`prompt=none`) work after the 1h token expiry? Periodic background sync depends on it.
 
+## Tests
+Requires Node.js 22+; no npm packages are installed.
+```
+npm test
+```
+- `scripts/check-syntax.mjs` parses every extension script as an ES module.
+- `tests/*.test.mjs` run with Node's built-in test runner against in-memory fakes
+  (`tests/fakes/`): a Chromium-like bookmark tree with several simulated devices, and a
+  Google Drive appDataFolder. Real bookmarks and Drive are never touched.
+- Covered: merge / replace / import and their dry-run counts, three-way sync apply,
+  auto-sync between two devices (including both upload-race cases), the shrink guard,
+  automatic-backup retention, deleting backups, and settings validation.
+
 ## Packing
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\pack.ps1

@@ -19,6 +19,9 @@ function fill(settings) {
   for (const f of CHECKBOXES) $(f).checked = !!settings[f];
   for (const f of SELECTS) $(f).value = settings[f];
   syncPullField();
+  $('retentionNote').textContent = settings.retentionShared
+    ? 'Shared by all devices (stored in Drive).'
+    : `Couldn't reach Drive (${settings.retentionError ?? 'unknown error'}); showing and saving this browser's copy only.`;
 }
 
 $('pullEnabled').addEventListener('change', syncPullField);

@@ -11,10 +11,11 @@
 - [x] Backup manager (settings page): table of everything in Drive, select and delete
 - [x] Automatic backups on browser close (best effort, repeated at next start); limit per device or overall
 - [x] Optional sync when Brave starts
+- [x] Upload race between devices: pre-write head check + post-write verify, retried up to 3 rounds;
+      all manifest writes re-read before writing; unique file names
+- [x] Automatic-backup limit stored in Drive and shared by all devices
+- [x] Tests: `npm test` (syntax check + Node test runner with fake bookmarks and Drive)
 - [ ] Rename auto-sync saves (currently labelled by creating device and date)
-- [ ] Settings are per browser: two devices with different automatic-backup limit scopes prune
-      differently (a device set to "across all devices" also prunes other devices' automatic backups).
-      Consider storing the retention policy in the manifest so it's shared.
 
 ## Next
 - [ ] **brave://flags** (per device or shared — TBD)
@@ -41,10 +42,9 @@
 ## Later
 - [ ] History (optional, last N days, compressed)
 - [ ] Encryption with passphrase — not needed for bookmarks alone; required for passwords
-- [ ] Concurrent pushes: two devices pushing within the same few seconds — the later one wins the manifest
-      pointer and the earlier device's changes can be lost on its next pull. Fix: re-read the manifest right
-      before writing it and retry the round if the head moved.
 - [ ] Auto-sync: folder renames propagate as delete + add (contents re-created); bookmark moves likewise
+- [ ] Remaining race window: two devices writing the manifest within the same few milliseconds
+      (Drive has no atomic compare-and-swap)
 - [ ] Chrome Web Store release: privacy policy, listing, OAuth consent screen to production, naming (trademark)
 
 ## Not planned

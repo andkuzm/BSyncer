@@ -30,7 +30,10 @@
 </head>
 <body>
   <h1>BSyncer settings</h1>
-  <p class="hint">These settings apply to this browser only.</p>
+  <p class="hint">
+    These settings apply to this browser only, except the automatic-backup limit, which is stored in
+    Drive and shared by all your devices.
+  </p>
 
   <h2>Bookmarks auto-sync</h2>
 
@@ -99,6 +102,7 @@
       newest ones overall are kept, whichever device made them. Older automatic backups are deleted
       when a new one is made. Manual backups are kept until you delete them.
     </span>
+    <span id="retentionNote" class="hint"></span>
   </div>
 
   <button id="save">Save</button><span id="status"></span>

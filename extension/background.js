@@ -23,6 +23,8 @@ import {
   renameDevice,
   listOtherDevices,
   adoptDevice,
+  getSharedRetention,
+  setSharedRetention,
 } from './lib/sync.js';
 import { registerAutoSync, ensureAlarms, getSettings, saveSettings, getPending, syncFromPopup } from './lib/autosync.js';
 
@@ -81,8 +83,27 @@ const handlers = {
     return state;
   },
   syncNow: async ({ args }) => syncFromPopup(args),
-  getSettings: async () => getSettings(),
-  saveSettings: async ({ args }) => saveSettings(args),
+  // The automatic-backup limit lives in Drive (shared by all devices); the rest is per browser.
+  getSettings: async () => {
+    const settings = await getSettings();
+    try {
+      return { ...settings, ...(await getSharedRetention()), retentionShared: true };
+    } catch (err) {
+      return { ...settings, retentionShared: false, retentionError: String(err?.message || err) };
+    }
+  },
+  saveSettings: async ({ args }) => {
+    const settings = await saveSettings(args);
+    try {
+      const shared = await setSharedRetention({
+        autoBackupLimit: settings.autoBackupLimit,
+        autoBackupLimitScope: settings.autoBackupLimitScope,
+      });
+      return { ...settings, ...shared, retentionShared: true };
+    } catch (err) {
+      return { ...settings, retentionShared: false, retentionError: String(err?.message || err) };
+    }
+  },
 
   // --- auth ---
   redirectUrl: async () => chrome.identity.getRedirectURL(),

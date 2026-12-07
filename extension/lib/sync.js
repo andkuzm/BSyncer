@@ -82,8 +82,49 @@ async function readManifest() {
   return m;
 }
 
+/**
+ * Read-modify-write of the manifest. Re-reads it right before writing so changes other
+ * devices made meanwhile aren't overwritten by a stale copy (Drive has no atomic
+ * compare-and-swap, so this narrows the window rather than closing it).
+ * `mutate(manifest)` may return false to cancel the write. Returns the written manifest,
+ * or null if cancelled.
+ */
+async function commitManifest(mutate) {
+  const manifest = await readManifest();
+  if ((await mutate(manifest)) === false) return null;
+  await writeJson(MANIFEST, manifest, auth);
+  return manifest;
+}
+
 function touchDevice(manifest, device) {
   manifest.devices[device.id] = { name: device.name, lastSeen: now() };
+}
+
+// ---------- retention policy (shared by all devices, stored in the manifest) ----------
+
+/** Automatic-backup retention from Drive, falling back to this browser's settings. */
+async function retentionPolicy(manifest) {
+  const local = await getSettings();
+  const shared = manifest?.settings?.retention ?? {};
+  return {
+    autoBackupLimit: shared.autoBackupLimit ?? local.autoBackupLimit,
+    autoBackupLimitScope: shared.autoBackupLimitScope ?? local.autoBackupLimitScope,
+  };
+}
+
+export async function getSharedRetention() {
+  return retentionPolicy(await readManifest());
+}
+
+/** Store the retention policy in Drive so every device prunes the same way. */
+export async function setSharedRetention({ autoBackupLimit, autoBackupLimitScope }) {
+  return exclusive(async () => {
+    const m = await commitManifest((m) => {
+      m.settings ??= {};
+      m.settings.retention = { autoBackupLimit, autoBackupLimitScope, updatedAt: now() };
+    });
+    return m.settings.retention;
+  });
 }
 
 const deviceName = (manifest, idOrPrefix) =>
@@ -98,9 +139,14 @@ function protectedNames(manifest, type) {
 
 const deviceInfo = (device) => ({ id: device.id, name: device.name });
 
+// Time-sortable, unique part of a file name: ISO time plus a random suffix, because Drive
+// allows duplicate names and two files written in the same millisecond would otherwise
+// be indistinguishable when read back by name.
+const fileStamp = (iso) => `${iso.replace(/:/g, '-')}.${crypto.randomUUID().slice(0, 4)}`;
+
 async function writeSnapshot(type, kind, device, data, hash, counts) {
   const createdAt = now();
-  const name = `${prefix(type)}${createdAt.replace(/:/g, '-')}_${kind}_${device.id.slice(0, 8)}.json`;
+  const name = `${prefix(type)}${fileStamp(createdAt)}_${kind}_${device.id.slice(0, 8)}.json`;
   await createJson(name, { format: FORMAT, type, kind, createdAt, device: deviceInfo(device), hash, counts, data }, auth);
   return { name, createdAt };
 }
@@ -126,7 +172,7 @@ async function listSnapshotFiles(type) {
  */
 async function prune(type, manifest) {
   const keep = protectedNames(manifest, type);
-  const { autoBackupLimit, autoBackupLimitScope } = await getSettings();
+  const { autoBackupLimit, autoBackupLimitScope } = await retentionPolicy(manifest);
   const seen = {};
   for (const f of await listSnapshotFiles(type)) {
     let group;
@@ -166,25 +212,54 @@ async function loadBookmarkSource(id) {
 
 // ---------- auto-sync saves ----------
 
-async function writeSyncVersion(manifest, syncId, device, roots, hash, counts) {
+// How long to wait before checking that our new head wasn't overwritten by another device
+// writing at nearly the same moment. Tests shorten it.
+let verifyDelayMs = 2000;
+export function _setVerifyDelayForTests(ms) {
+  verifyDelayMs = ms;
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Write a new version of an auto-sync save and make it the head.
+ * `expectHead`: the head file this push is based on (null for a new or empty save). If the
+ * head in Drive is no longer that file, another device pushed meanwhile; nothing is
+ * committed and 'conflict' is returned so the caller can pull their changes and retry.
+ * After committing, the head is re-checked once more after a short delay to catch a write
+ * that landed at nearly the same moment.
+ */
+async function writeSyncVersion(syncId, device, roots, hash, counts, { expectHead, isNew = false }) {
   const createdAt = now();
-  const file = `${SYNC_PREFIX}${syncId}/${createdAt.replace(/:/g, '-')}_${device.id.slice(0, 8)}.json`;
+  const file = `${SYNC_PREFIX}${syncId}/${fileStamp(createdAt)}_${device.id.slice(0, 8)}.json`;
   await createJson(
     file,
     { format: FORMAT, type: 'bookmarks', kind: 'sync', syncId, createdAt, device: deviceInfo(device), hash, counts, data: roots },
     auth,
   );
-  const save = manifest.data.syncSaves[syncId] ?? { createdAt, createdBy: device.id };
-  save.head = { file, hash, counts, updatedAt: createdAt, deviceId: device.id };
-  manifest.data.syncSaves[syncId] = save;
-  touchDevice(manifest, device);
-  await writeJson(MANIFEST, manifest, auth);
+
+  const committed = await commitManifest((m) => {
+    const existing = m.data.syncSaves[syncId];
+    if (!isNew && !existing) throw new Error('The auto-sync save no longer exists in Drive');
+    if (!isNew && (existing.head?.file ?? null) !== (expectHead ?? null)) return false;
+    const save = existing ?? { createdAt, createdBy: device.id };
+    save.head = { file, hash, counts, updatedAt: createdAt, deviceId: device.id };
+    m.data.syncSaves[syncId] = save;
+    touchDevice(m, device);
+  });
+  if (!committed) return { status: 'conflict', file };
+
+  if (!isNew) {
+    await sleep(verifyDelayMs);
+    const head = (await readManifest()).data.syncSaves[syncId]?.head;
+    if (head?.file !== file) return { status: 'conflict', file };
+  }
 
   // Keep the head and a few older versions for recovery.
   const versions = (await listAll(auth))
     .filter((f) => f.name.startsWith(`${SYNC_PREFIX}${syncId}/`))
     .sort((a, b) => b.name.localeCompare(a.name));
   for (const f of versions.slice(KEEP_SYNC_VERSIONS)) if (f.name !== file) await deleteFile(f.id, auth);
+  return { status: 'committed', file };
 }
 
 export async function getSyncState() {
@@ -225,18 +300,18 @@ async function backupBookmarksInner(device, { force, kind = 'backup' }) {
   const current = manifest.data.bookmarks;
 
   if (current?.hash === hash) {
-    touchDevice(manifest, device);
-    await writeJson(MANIFEST, manifest, auth);
+    await commitManifest((m) => touchDevice(m, device));
     return { status: 'unchanged', counts };
   }
   if (!force && current && total(counts) < total(current.counts) * SHRINK_CONFIRM_RATIO) {
     return { status: 'confirm', local: counts, remote: current.counts, remoteDevice: deviceName(manifest, current.deviceId) };
   }
   const { name, createdAt } = await writeSnapshot('bookmarks', kind, device, roots, hash, counts);
-  manifest.data.bookmarks = { latest: name, hash, counts, createdAt, deviceId: device.id };
-  touchDevice(manifest, device);
-  await writeJson(MANIFEST, manifest, auth);
-  await prune('bookmarks', manifest);
+  const written = await commitManifest((m) => {
+    m.data.bookmarks = { latest: name, hash, counts, createdAt, deviceId: device.id };
+    touchDevice(m, device);
+  });
+  await prune('bookmarks', written);
   return { status: 'saved', counts, createdAt };
 }
 
@@ -245,18 +320,19 @@ async function backupExtensionsInner(device, { kind = 'backup' } = {}) {
   const counts = countExtensions(list);
   const hash = await sha256(hashInput(list));
   const manifest = await readManifest();
-  manifest.data.extensions ??= {};
-  const current = manifest.data.extensions[device.id];
-  touchDevice(manifest, device);
+  const current = manifest.data.extensions?.[device.id];
 
   if (current?.hash === hash) {
-    await writeJson(MANIFEST, manifest, auth);
+    await commitManifest((m) => touchDevice(m, device));
     return { status: 'unchanged', counts };
   }
   const { name, createdAt } = await writeSnapshot('extensions', kind, device, list, hash, counts);
-  manifest.data.extensions[device.id] = { latest: name, hash, counts, createdAt };
-  await writeJson(MANIFEST, manifest, auth);
-  await prune('extensions', manifest);
+  const written = await commitManifest((m) => {
+    m.data.extensions ??= {};
+    m.data.extensions[device.id] = { latest: name, hash, counts, createdAt };
+    touchDevice(m, device);
+  });
+  await prune('extensions', written);
   return { status: 'saved', counts, createdAt };
 }
 
@@ -397,12 +473,13 @@ export async function applyRestore({ snapshotId, mode }) {
  *  1. pull — if the save changed since our base, apply its changes locally (three-way)
  *  2. push — if `allowPush` and local differs from the base, write local as the save's new head
  * `allowPush` is false while a deletion is waiting out its delay; pulls still happen.
+ * Returns status 'conflict' when another device pushed while this one was pushing; the
+ * base is left at the pulled head, so local changes stay "pending" for the next round.
  */
-async function syncInner({ allowPush, force }) {
+async function syncRound({ allowPush, force }) {
   const state = await getSyncState();
   const device = await getDevice();
-  const manifest = await readManifest();
-  const save = manifest.data.syncSaves[state.syncId];
+  const save = (await readManifest()).data.syncSaves[state.syncId];
   if (!save) throw new Error('The auto-sync save this device follows no longer exists in Drive');
   const head = save.head;
   let baseRoots = (await chrome.storage.local.get(BASE_ROOTS_KEY))[BASE_ROOTS_KEY] ?? {};
@@ -433,9 +510,26 @@ async function syncInner({ allowPush, force }) {
     return { status: 'paused', pulled, paused };
   }
 
-  await writeSyncVersion(manifest, state.syncId, device, roots, hash, counts);
+  const written = await writeSyncVersion(state.syncId, device, roots, hash, counts, { expectHead: head?.file ?? null });
+  if (written.status === 'conflict') return { status: 'conflict', pulled };
   await adoptBase(roots, hash);
   return { status: 'pushed', pulled, counts };
+}
+
+const MAX_SYNC_ROUNDS = 3;
+
+const addStats = (a, b) =>
+  !a ? b : !b ? a : Object.fromEntries(Object.keys({ ...a, ...b }).map((k) => [k, (a[k] ?? 0) + (b[k] ?? 0)]));
+
+/** Sync rounds until one isn't interrupted by another device's push (at most 3). */
+async function syncInner(opts) {
+  let pulled = null;
+  for (let round = 1; round <= MAX_SYNC_ROUNDS; round++) {
+    const result = await syncRound(opts);
+    pulled = addStats(pulled, result.pulled);
+    if (result.status !== 'conflict') return { ...result, pulled, rounds: round };
+  }
+  throw new Error('Another device kept updating the auto-sync save at the same time; try again in a moment');
 }
 
 /** Background or manual sync round. Records the outcome in the sync state. */
@@ -459,9 +553,8 @@ export async function createSyncSave() {
     const roots = await collectBookmarks();
     const counts = countRoots(roots);
     const hash = await sha256(roots);
-    const manifest = await readManifest();
     const syncId = crypto.randomUUID().slice(0, 8);
-    await writeSyncVersion(manifest, syncId, device, roots, hash, counts);
+    await writeSyncVersion(syncId, device, roots, hash, counts, { isNew: true });
     await setSyncState({ enabled: true, syncId, paused: null, lastError: null, lastResult: null });
     await adoptBase(roots, hash);
     return { syncId, counts };
@@ -500,11 +593,7 @@ export async function stopSync() {
 export async function renameDevice({ name }) {
   const device = await updateDevice({ name });
   try {
-    await exclusive(async () => {
-      const manifest = await readManifest();
-      touchDevice(manifest, device);
-      await writeJson(MANIFEST, manifest, auth);
-    });
+    await exclusive(() => commitManifest((m) => touchDevice(m, device)));
     return { device, saved: 'drive' };
   } catch (err) {
     return { device, saved: 'local', error: String(err?.message || err) };
@@ -550,11 +639,12 @@ export async function adoptDevice({ deviceId }) {
       !!manifest.data.extensions?.[previous.id] ||
       manifest.data.bookmarks?.deviceId === previous.id ||
       Object.values(manifest.data.syncSaves).some((s) => s.createdBy === previous.id || s.head?.deviceId === previous.id);
-    if (!referenced) delete manifest.devices[previous.id];
 
     const device = await setDeviceIdentity({ id: deviceId, name: target.name });
-    touchDevice(manifest, device);
-    await writeJson(MANIFEST, manifest, auth);
+    await commitManifest((m) => {
+      if (!referenced) delete m.devices[previous.id];
+      touchDevice(m, device);
+    });
     return { device, removedPrevious: !referenced };
   });
 }
@@ -647,8 +737,9 @@ async function deleteSnapshotInner({ type, snapshotId }) {
     const syncId = snapshotId.slice(SYNC_REF.length);
     const versions = (await listAll(auth)).filter((f) => f.name.startsWith(`${SYNC_PREFIX}${syncId}/`));
     for (const f of versions) await deleteFile(f.id, auth);
-    delete manifest.data.syncSaves[syncId];
-    await writeJson(MANIFEST, manifest, auth);
+    await commitManifest((m) => {
+      delete m.data.syncSaves[syncId];
+    });
     const state = await getSyncState();
     if (state.syncId === syncId) await setSyncState({ enabled: false, syncId: null, paused: null });
     return { deleted: versions.length, kind: 'sync' };
@@ -662,18 +753,22 @@ async function deleteSnapshotInner({ type, snapshotId }) {
 
   if (type === 'bookmarks' && manifest.data.bookmarks?.latest === file.name) {
     const next = await repoint(type, rest, () => true);
-    if (next) manifest.data.bookmarks = next;
-    else delete manifest.data.bookmarks;
-    await writeJson(MANIFEST, manifest, auth);
+    await commitManifest((m) => {
+      if (m.data.bookmarks?.latest !== file.name) return false; // a newer backup arrived meanwhile
+      if (next) m.data.bookmarks = next;
+      else delete m.data.bookmarks;
+    });
   }
   if (type === 'extensions') {
     const entry = Object.entries(manifest.data.extensions ?? {}).find(([, e]) => e.latest === file.name);
     if (entry) {
       const [deviceId] = entry;
       const next = await repoint(type, rest, (f) => deviceId.startsWith(f.devicePrefix));
-      if (next) manifest.data.extensions[deviceId] = { latest: next.latest, hash: next.hash, counts: next.counts, createdAt: next.createdAt };
-      else delete manifest.data.extensions[deviceId];
-      await writeJson(MANIFEST, manifest, auth);
+      await commitManifest((m) => {
+        if (m.data.extensions?.[deviceId]?.latest !== file.name) return false;
+        if (next) m.data.extensions[deviceId] = { latest: next.latest, hash: next.hash, counts: next.counts, createdAt: next.createdAt };
+        else delete m.data.extensions[deviceId];
+      });
     }
   }
   return { deleted: 1, kind: file.kind };
