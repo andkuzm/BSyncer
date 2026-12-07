@@ -5,7 +5,9 @@
 - [x] Device identity (id, name, type)
 - [x] Bookmarks: backup, restore (merge / import / replace), preview, safety copies, order-preserving merge
 - [x] Installed extensions: per-device list, compare with this browser, Web Store links for missing ones, re-apply on/off
-- [x] Bookmarks auto-sync: three-way sync across devices, delayed deletion upload, shrink guard, options page
+- [x] Bookmarks auto-sync per save: "Auto-sync" saves are live copies devices follow (three-way sync,
+      delayed deletion upload, shrink guard, options page); regular backups stay fixed
+- [ ] Delete / rename auto-sync saves from the popup
 
 ## Next
 - [ ] **brave://flags** (per device or shared — TBD)

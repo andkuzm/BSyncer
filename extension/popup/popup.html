@@ -34,7 +34,7 @@
     <p id="bmStatus" class="muted">Loading…</p>
     <div class="row">
       <button id="bmBackup" class="primary">Back up bookmarks</button>
-      <label class="check" title="Keep this browser's bookmarks in sync with the backup chosen in 'From' below, on every device that has auto-sync on">
+      <label class="check" title="Create a live auto-sync save: it keeps updating from this browser and from every device that follows it">
         <input type="checkbox" id="bmAuto"> Auto-sync
       </label>
       <button id="bmForceBackup" class="danger" hidden>Back up anyway</button>
@@ -42,6 +42,7 @@
     <p id="bmSync" class="sync" hidden></p>
     <div class="row" id="bmSyncActions" hidden>
       <button id="bmSyncNow">Sync now</button>
+      <button id="bmStopSync">Stop syncing</button>
       <button id="bmPushAnyway" class="danger" hidden>Push anyway</button>
     </div>
     <h3>Restore</h3>
@@ -58,6 +59,9 @@
     <div class="row">
       <button id="preview">Preview</button>
       <button id="apply" class="primary" disabled>Apply</button>
+    </div>
+    <div class="row">
+      <button id="bmFollow" class="follow" hidden>Auto-sync with this save</button>
     </div>
     <pre id="bmOut" class="out" hidden></pre>
   </section>

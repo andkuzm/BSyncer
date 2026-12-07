@@ -14,8 +14,9 @@ import {
   applyExtensionSnapshotStates,
   wipeLocalBookmarks,
   wipeDriveData,
-  enableAutoSync,
-  disableAutoSync,
+  createSyncSave,
+  followSyncSave,
+  stopSync,
 } from './lib/sync.js';
 import { registerAutoSync, ensureAlarms, getSettings, saveSettings, getPending, syncFromPopup } from './lib/autosync.js';
 
@@ -30,7 +31,15 @@ const handlers = {
   }),
   updateDevice: async ({ args }) => updateDevice(args),
   backupStatus: async () => ({ ...(await getBackupStatus()), pending: await getPending() }),
-  backupBookmarks: async ({ args }) => backupBookmarks(args),
+  // With "Auto-sync" ticked, a backup creates a live auto-sync save instead of a fixed copy.
+  backupBookmarks: async ({ args }) => {
+    if (!args.autoSync) return backupBookmarks(args);
+    try {
+      return { status: 'sync-created', ...(await createSyncSave()) };
+    } finally {
+      await ensureAlarms();
+    }
+  },
   backupExtensions: async () => backupExtensions(),
   listSnapshots: async ({ args }) => listSnapshots(args),
   previewRestore: async ({ args }) => previewRestore(args),
@@ -39,15 +48,15 @@ const handlers = {
   applyExtensionStates: async ({ args }) => applyExtensionSnapshotStates(args),
 
   // --- auto-sync ---
-  enableAutoSync: async ({ args }) => {
+  followSyncSave: async ({ args }) => {
     try {
-      return await enableAutoSync(args);
+      return await followSyncSave(args);
     } finally {
       await ensureAlarms();
     }
   },
-  disableAutoSync: async () => {
-    const state = await disableAutoSync();
+  stopSync: async () => {
+    const state = await stopSync();
     await ensureAlarms();
     return state;
   },

@@ -2,16 +2,21 @@
 //
 // Drive layout:
 //   manifest.json
-//     devices:              { [deviceId]: { name, type, lastSeen } }
-//     data.bookmarks:       { latest, hash, counts, createdAt, deviceId }   (shared head; auto-sync follows it)
-//     data.extensions:      { [deviceId]: { latest, hash, counts, createdAt } } (one list per device)
-//   snapshots/<type>/<iso>_<kind>_<dev8>.json
-//     kind = backup       regular backup (manual or auto-sync)
+//     devices:          { [deviceId]: { name, type, lastSeen } }
+//     data.bookmarks:   { latest, hash, counts, createdAt, deviceId }       newest regular backup
+//     data.syncSaves:   { [syncId]: { createdAt, createdBy, head: { file, hash, counts, updatedAt, deviceId } } }
+//     data.extensions:  { [deviceId]: { latest, hash, counts, createdAt } } one list per device
+//   snapshots/<type>/<iso>_<kind>_<dev8>.json      fixed copies
+//     kind = backup       regular backup
 //     kind = pre-restore  copy of local bookmarks taken right before a restore
 //     kind = pre-wipe     copy taken right before the debug "delete local bookmarks"
+//   syncs/<syncId>/<iso>_<dev8>.json               versions of an auto-sync save (head + a few older)
+//
+// Auto-sync is per save: a save created with "Auto-sync" ticked is a live copy that every
+// following device keeps up to date. Regular backups are never changed by sync.
 //
 // Local auto-sync state (chrome.storage.local):
-//   autoSync:           { enabled, base: { hash }, lastSync, lastResult, lastError, paused }
+//   autoSync:           { enabled, syncId, base: { hash }, lastSync, lastResult, lastError, paused }
 //   autoSyncBaseRoots:  the bookmark tree as of the last sync (the "base" for three-way apply)
 import { getDevice } from './device.js';
 import { collectBookmarks, applyBookmarks, applyThreeWay, clearBookmarks, countRoots } from './bookmarks.js';
@@ -21,6 +26,9 @@ import { readJson, writeJson, createJson, listAll, readJsonById, deleteFile } fr
 const FORMAT = 1;
 const MANIFEST = 'manifest.json';
 const KEEP = { backup: 10, 'pre-restore': 5, 'pre-wipe': 5 };
+const KEEP_SYNC_VERSIONS = 5;
+const SYNC_PREFIX = 'syncs/';
+const SYNC_REF = 'sync:'; // snapshot ids of the form "sync:<syncId>" refer to an auto-sync save's head
 // Ask before a bookmarks backup / sync push that would shrink the stored copy below
 // this fraction (protects the cloud copy from an empty browser or a mass deletion).
 const SHRINK_CONFIRM_RATIO = 0.5;
@@ -66,6 +74,7 @@ async function readManifest() {
   const m = (await readJson(MANIFEST, auth)) ?? { format: FORMAT, devices: {}, data: {} };
   m.devices ??= {};
   m.data ??= {};
+  m.data.syncSaves ??= {};
   return m;
 }
 
@@ -74,7 +83,7 @@ function touchDevice(manifest, device) {
 }
 
 const deviceName = (manifest, idOrPrefix) =>
-  Object.entries(manifest.devices).find(([id]) => id.startsWith(idOrPrefix))?.[1].name ?? idOrPrefix;
+  Object.entries(manifest.devices).find(([id]) => id.startsWith(idOrPrefix ?? '\0'))?.[1].name ?? idOrPrefix;
 
 // Names the manifest points to; never pruned.
 function protectedNames(manifest, type) {
@@ -83,14 +92,12 @@ function protectedNames(manifest, type) {
   return new Set();
 }
 
+const deviceInfo = (device) => ({ id: device.id, name: device.name, type: device.type });
+
 async function writeSnapshot(type, kind, device, data, hash, counts) {
   const createdAt = now();
   const name = `${prefix(type)}${createdAt.replace(/:/g, '-')}_${kind}_${device.id.slice(0, 8)}.json`;
-  await createJson(
-    name,
-    { format: FORMAT, type, kind, createdAt, device: { id: device.id, name: device.name, type: device.type }, hash, counts, data },
-    auth,
-  );
+  await createJson(name, { format: FORMAT, type, kind, createdAt, device: deviceInfo(device), hash, counts, data }, auth);
   return { name, createdAt };
 }
 
@@ -128,17 +135,36 @@ function checkSnapshot(s, type) {
 const loadSnapshot = async (type, id) => checkSnapshot(await readJsonById(id, auth), type);
 const loadSnapshotByName = async (type, name) => checkSnapshot(await readJson(name, auth), type);
 
-/** Write local bookmarks as the new shared head. */
-async function pushBookmarks(manifest, device, roots, hash, counts) {
-  const { name, createdAt } = await writeSnapshot('bookmarks', 'backup', device, roots, hash, counts);
-  manifest.data.bookmarks = { latest: name, hash, counts, createdAt, deviceId: device.id };
-  touchDevice(manifest, device);
-  await writeJson(MANIFEST, manifest, auth);
-  await prune('bookmarks', manifest);
-  return { name, createdAt };
+/** A bookmarks source picked in the popup: a snapshot file id, or "sync:<syncId>". */
+async function loadBookmarkSource(id) {
+  if (!id?.startsWith(SYNC_REF)) return loadSnapshot('bookmarks', id);
+  const save = (await readManifest()).data.syncSaves[id.slice(SYNC_REF.length)];
+  if (!save?.head) throw new Error('That auto-sync save no longer exists');
+  return loadSnapshotByName('bookmarks', save.head.file);
 }
 
-// ---------- auto-sync state ----------
+// ---------- auto-sync saves ----------
+
+async function writeSyncVersion(manifest, syncId, device, roots, hash, counts) {
+  const createdAt = now();
+  const file = `${SYNC_PREFIX}${syncId}/${createdAt.replace(/:/g, '-')}_${device.id.slice(0, 8)}.json`;
+  await createJson(
+    file,
+    { format: FORMAT, type: 'bookmarks', kind: 'sync', syncId, createdAt, device: deviceInfo(device), hash, counts, data: roots },
+    auth,
+  );
+  const save = manifest.data.syncSaves[syncId] ?? { createdAt, createdBy: device.id };
+  save.head = { file, hash, counts, updatedAt: createdAt, deviceId: device.id };
+  manifest.data.syncSaves[syncId] = save;
+  touchDevice(manifest, device);
+  await writeJson(MANIFEST, manifest, auth);
+
+  // Keep the head and a few older versions for recovery.
+  const versions = (await listAll(auth))
+    .filter((f) => f.name.startsWith(`${SYNC_PREFIX}${syncId}/`))
+    .sort((a, b) => b.name.localeCompare(a.name));
+  for (const f of versions.slice(KEEP_SYNC_VERSIONS)) if (f.name !== file) await deleteFile(f.id, auth);
+}
 
 export async function getSyncState() {
   return (await chrome.storage.local.get(SYNC_KEY))[SYNC_KEY] ?? { enabled: false };
@@ -149,6 +175,9 @@ async function setSyncState(patch) {
   await chrome.storage.local.set({ [SYNC_KEY]: state });
   return state;
 }
+
+/** Enabled and pointing at a save (state from before per-save sync counts as off). */
+const isSyncing = (state) => !!(state.enabled && state.syncId);
 
 async function adoptBase(roots, hash) {
   await chrome.storage.local.set({ [BASE_ROOTS_KEY]: roots });
@@ -182,9 +211,11 @@ async function backupBookmarksInner(device, { force }) {
   if (!force && current && total(counts) < total(current.counts) * SHRINK_CONFIRM_RATIO) {
     return { status: 'confirm', local: counts, remote: current.counts, remoteDevice: deviceName(manifest, current.deviceId) };
   }
-  const { createdAt } = await pushBookmarks(manifest, device, roots, hash, counts);
-  // A manual backup from a syncing device is also a sync push.
-  if ((await getSyncState()).enabled) await adoptBase(roots, hash);
+  const { name, createdAt } = await writeSnapshot('bookmarks', 'backup', device, roots, hash, counts);
+  manifest.data.bookmarks = { latest: name, hash, counts, createdAt, deviceId: device.id };
+  touchDevice(manifest, device);
+  await writeJson(MANIFEST, manifest, auth);
+  await prune('bookmarks', manifest);
   return { status: 'saved', counts, createdAt };
 }
 
@@ -220,7 +251,9 @@ export async function backupExtensions() {
 export async function getBackupStatus() {
   const manifest = await readManifest();
   const device = await getDevice();
+  const state = await getSyncState();
   const b = manifest.data.bookmarks;
+  const save = isSyncing(state) ? manifest.data.syncSaves[state.syncId] : null;
   return {
     bookmarks: b ? { ...b, deviceName: deviceName(manifest, b.deviceId) } : null,
     extensions: Object.entries(manifest.data.extensions ?? {}).map(([id, e]) => ({
@@ -228,11 +261,25 @@ export async function getBackupStatus() {
       deviceName: deviceName(manifest, id),
       thisDevice: id === device.id,
     })),
-    autoSync: await getSyncState(),
+    autoSync: state,
+    syncSave: save
+      ? {
+          syncId: state.syncId,
+          createdAt: save.createdAt,
+          createdBy: deviceName(manifest, save.createdBy),
+          updatedAt: save.head?.updatedAt,
+          updatedBy: deviceName(manifest, save.head?.deviceId),
+          counts: save.head?.counts,
+        }
+      : null,
+    syncSaveMissing: isSyncing(state) && !save,
   };
 }
 
-/** Snapshots of a type: latest backup(s) first, other backups next, safety copies last. */
+/**
+ * Restore sources of a type. For bookmarks: auto-sync saves first, then backups
+ * (latest first), then safety copies.
+ */
 export async function listSnapshots({ type }) {
   const manifest = await readManifest();
   const latest = protectedNames(manifest, type);
@@ -246,20 +293,35 @@ export async function listSnapshots({ type }) {
   // Safety copies are newer than the backup after any restore, so plain
   // newest-first order would preselect a safety copy instead of the backup.
   const rank = (s) => (s.latest ? 0 : s.kind === 'backup' ? 1 : 2);
-  return snaps.sort((a, b) => rank(a) - rank(b)); // stable: keeps newest-first within a group
+  snaps.sort((a, b) => rank(a) - rank(b)); // stable: keeps newest-first within a group
+  if (type !== 'bookmarks') return snaps;
+
+  const state = await getSyncState();
+  const saves = Object.entries(manifest.data.syncSaves)
+    .filter(([, s]) => s.head)
+    .map(([syncId, s]) => ({
+      id: `${SYNC_REF}${syncId}`,
+      kind: 'sync',
+      modifiedTime: s.head.updatedAt,
+      createdAt: s.createdAt,
+      deviceName: deviceName(manifest, s.createdBy),
+      following: isSyncing(state) && state.syncId === syncId,
+    }))
+    .sort((a, b) => b.modifiedTime.localeCompare(a.modifiedTime));
+  return [...saves, ...snaps];
 }
 
 // ---------- bookmarks restore ----------
 
 export async function previewRestore({ snapshotId, mode }) {
-  const s = await loadSnapshot('bookmarks', snapshotId);
+  const s = await loadBookmarkSource(snapshotId);
   const stats = await applyBookmarks(s.data, mode, { dryRun: true });
   return { stats, snapshot: { kind: s.kind, createdAt: s.createdAt, device: s.device?.name, counts: s.counts } };
 }
 
 export async function applyRestore({ snapshotId, mode }) {
   return exclusive(async () => {
-    const s = await loadSnapshot('bookmarks', snapshotId);
+    const s = await loadBookmarkSource(snapshotId);
 
     // Safety copy of what's about to change (import only adds a folder, so it's skipped).
     let safety = null;
@@ -282,22 +344,24 @@ export async function applyRestore({ snapshotId, mode }) {
 // ---------- auto-sync ----------
 
 /**
- * One sync round:
- *  1. pull — if the shared head changed since our base, apply its changes locally (three-way)
- *  2. push — if `allowPush` and local differs from the base, upload local as the new head
+ * One sync round against the followed auto-sync save:
+ *  1. pull — if the save changed since our base, apply its changes locally (three-way)
+ *  2. push — if `allowPush` and local differs from the base, write local as the save's new head
  * `allowPush` is false while a deletion is waiting out its delay; pulls still happen.
  */
 async function syncInner({ allowPush, force }) {
   const state = await getSyncState();
   const device = await getDevice();
   const manifest = await readManifest();
-  const head = manifest.data.bookmarks;
+  const save = manifest.data.syncSaves[state.syncId];
+  if (!save) throw new Error('The auto-sync save this device follows no longer exists in Drive');
+  const head = save.head;
   let baseRoots = (await chrome.storage.local.get(BASE_ROOTS_KEY))[BASE_ROOTS_KEY] ?? {};
   let baseHash = state.base?.hash ?? null;
   let pulled = null;
 
   if (head && head.hash !== baseHash) {
-    const remote = await loadSnapshotByName('bookmarks', head.latest);
+    const remote = await loadSnapshotByName('bookmarks', head.file);
     pulled = await withApplying(() => applyThreeWay(baseRoots, remote.data));
     baseRoots = remote.data;
     baseHash = head.hash;
@@ -310,9 +374,7 @@ async function syncInner({ allowPush, force }) {
     await setSyncState({ lastSync: now(), lastError: null, paused: null });
     return { status: pulled ? 'pulled' : 'up-to-date', pulled };
   }
-  if (!allowPush) {
-    return { status: 'push-waiting', pulled };
-  }
+  if (!allowPush) return { status: 'push-waiting', pulled };
 
   const counts = countRoots(roots);
   const baseCounts = countRoots(baseRoots);
@@ -322,14 +384,14 @@ async function syncInner({ allowPush, force }) {
     return { status: 'paused', pulled, paused };
   }
 
-  await pushBookmarks(manifest, device, roots, hash, counts);
+  await writeSyncVersion(manifest, state.syncId, device, roots, hash, counts);
   await adoptBase(roots, hash);
   return { status: 'pushed', pulled, counts };
 }
 
 /** Background or manual sync round. Records the outcome in the sync state. */
 export async function syncNow({ allowPush = true, force = false, interactive = false } = {}) {
-  if (!(await getSyncState()).enabled) return { status: 'disabled' };
+  if (!isSyncing(await getSyncState())) return { status: 'disabled' };
   if (busy) return { status: 'busy' }; // a manual action is running; caller retries later
   try {
     const result = await exclusive(() => syncInner({ allowPush, force }), interactive ? UI : BACKGROUND);
@@ -341,29 +403,46 @@ export async function syncNow({ allowPush = true, force = false, interactive = f
   }
 }
 
-/**
- * Turn auto-sync on. Joining only ever adds bookmarks here:
- *  1. merge the chosen backup (if any) into local bookmarks
- *  2. sync with an empty base, so the current shared head is merged in as additions only
- *  3. push the union as the new head
- */
-export async function enableAutoSync({ snapshotId } = {}) {
+/** Create a new auto-sync save from this browser's bookmarks; this device follows it. */
+export async function createSyncSave() {
   return exclusive(async () => {
-    let merged = null;
-    if (snapshotId) {
-      const chosen = await loadSnapshot('bookmarks', snapshotId);
-      merged = await withApplying(() => applyBookmarks(chosen.data, 'merge'));
-    }
-    await chrome.storage.local.set({ [BASE_ROOTS_KEY]: {} });
-    await setSyncState({ enabled: true, base: null, paused: null, lastError: null });
-    const result = await syncInner({ allowPush: true, force: true });
-    await setSyncState({ lastResult: { at: now(), ...result } });
-    return { merged, result };
+    const device = await getDevice();
+    const roots = await collectBookmarks();
+    const counts = countRoots(roots);
+    const hash = await sha256(roots);
+    const manifest = await readManifest();
+    const syncId = crypto.randomUUID().slice(0, 8);
+    await writeSyncVersion(manifest, syncId, device, roots, hash, counts);
+    await setSyncState({ enabled: true, syncId, paused: null, lastError: null, lastResult: null });
+    await adoptBase(roots, hash);
+    return { syncId, counts };
   });
 }
 
-export async function disableAutoSync() {
-  return setSyncState({ enabled: false, paused: null });
+/**
+ * Follow an existing auto-sync save. Joining only ever adds bookmarks here: syncing from
+ * an empty base merges the save in as additions, then the union is pushed back.
+ */
+export async function followSyncSave({ snapshotId }) {
+  if (!snapshotId?.startsWith(SYNC_REF)) throw new Error('Pick an auto-sync save to follow');
+  const syncId = snapshotId.slice(SYNC_REF.length);
+  return exclusive(async () => {
+    await chrome.storage.local.set({ [BASE_ROOTS_KEY]: {} });
+    await setSyncState({ enabled: true, syncId, base: null, paused: null, lastError: null, lastResult: null });
+    try {
+      const result = await syncInner({ allowPush: true, force: true });
+      await setSyncState({ lastResult: { at: now(), ...result } });
+      return result;
+    } catch (err) {
+      await setSyncState({ enabled: false });
+      throw err;
+    }
+  });
+}
+
+/** Stop following; local bookmarks and the save in Drive stay as they are. */
+export async function stopSync() {
+  return setSyncState({ enabled: false, paused: null, lastError: null });
 }
 
 // ---------- extensions restore ----------

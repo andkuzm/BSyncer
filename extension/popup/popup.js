@@ -34,7 +34,12 @@ async function run(button, label, fn) {
   }
 }
 
-const KIND_LABEL = { backup: 'Backup', 'pre-restore': 'Copy before restore', 'pre-wipe': 'Copy before wipe' };
+const KIND_LABEL = {
+  backup: 'Backup',
+  sync: 'Auto-sync save',
+  'pre-restore': 'Copy before restore',
+  'pre-wipe': 'Copy before wipe',
+};
 const fmtDate = (iso) => (iso ? new Date(iso).toLocaleString() : '—');
 const fmtCounts = (c) => `${c?.bookmarks ?? 0} bookmarks, ${c?.folders ?? 0} folders`;
 const fmtExt = (c) => `${c?.total ?? 0} extensions, ${c?.enabled ?? 0} on`;
@@ -51,48 +56,82 @@ async function loadState() {
   return account;
 }
 
-// `synced`: the backup this device's auto-sync follows (shown in dark orange).
-function fillSnapshotSelect(select, snaps, synced = () => false) {
+// Auto-sync saves (live copies) get their own dark orange group at the top;
+// the one this device follows is bold. Preselects the followed save, else the latest backup.
+function fillSnapshotSelect(select, snaps) {
   select.replaceChildren();
   if (!snaps.length) {
     select.append(new Option('No backups yet', ''));
+    updateSourceControls();
     return;
   }
+  const saves = document.createElement('optgroup');
+  saves.label = 'Auto-sync saves (live)';
+  saves.className = 'synced';
   const backups = document.createElement('optgroup');
   backups.label = 'Backups';
   const safety = document.createElement('optgroup');
   safety.label = 'Safety copies (taken automatically)';
+  let preselect = null;
+
   for (const s of snaps) {
+    if (s.kind === 'sync') {
+      let label = `Auto-sync save from ${s.deviceName} · updated ${fmtDate(s.modifiedTime)}`;
+      if (s.following) label += ' · following';
+      const opt = new Option(label, s.id);
+      opt.className = s.following ? 'synced following' : 'synced';
+      opt.dataset.sync = s.following ? 'following' : 'available';
+      saves.append(opt);
+      if (s.following) preselect = opt;
+      continue;
+    }
     let label = `${fmtDate(s.modifiedTime)} · ${s.deviceName}`;
     if (s.latest) label += ' (latest)';
     if (s.kind === 'backup') {
-      const opt = new Option(synced(s) ? `${label} · auto-sync` : label, s.id);
-      if (synced(s)) opt.className = 'synced';
+      const opt = new Option(label, s.id);
       backups.append(opt);
+      if (s.latest && !preselect) preselect = opt;
     } else {
       safety.append(new Option(`${KIND_LABEL[s.kind] ?? s.kind}: ${label}`, s.id));
     }
   }
-  for (const group of [backups, safety]) if (group.children.length) select.append(group);
-  select.selectedIndex = 0; // background sorts the latest backup first
+  for (const group of [saves, backups, safety]) if (group.children.length) select.append(group);
+  if (preselect) preselect.selected = true;
+  else select.selectedIndex = 0;
+  updateSourceControls();
+}
+
+// The bookmarks "From" picker: dark orange when an auto-sync save is selected, and offers
+// "Auto-sync with this save" for saves this device doesn't follow yet.
+function updateSourceControls() {
+  const opt = $('snapshot').selectedOptions[0];
+  const sync = opt?.dataset.sync;
+  $('snapshot').classList.toggle('synced', !!sync);
+  $('bmFollow').hidden = sync !== 'available';
 }
 
 const fmtTime = (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
 function renderSync(status) {
   const s = status.autoSync ?? {};
+  const save = status.syncSave;
+  const syncing = !!(s.enabled && s.syncId);
   const line = $('bmSync');
-  $('bmAuto').checked = !!s.enabled;
-  $('bmSyncActions').hidden = !s.enabled;
+  $('bmSyncActions').hidden = !syncing;
   $('bmPushAnyway').hidden = !s.paused;
-  line.hidden = !s.enabled;
+  line.hidden = !syncing;
   line.classList.remove('warn');
-  if (!s.enabled) return;
+  if (!syncing) return;
 
+  if (status.syncSaveMissing) {
+    line.classList.add('warn');
+    line.textContent = 'The auto-sync save this browser follows no longer exists in Drive. Stop syncing, then create or follow another.';
+    return;
+  }
   if (s.paused) {
     line.classList.add('warn');
     line.textContent =
-      `Auto-sync paused: this browser has much less than the synced copy ` +
+      `Auto-sync paused: this browser has much less than the auto-sync save ` +
       `(${fmtCounts(s.paused.local)} vs ${fmtCounts(s.paused.remote)}). ` +
       `Push anyway if the deletions are intended, or restore from a backup.`;
     return;
@@ -102,7 +141,8 @@ function renderSync(status) {
     line.textContent = `Auto-sync error (${fmtDate(s.lastError.at)}): ${s.lastError.message}`;
     return;
   }
-  const parts = [`Auto-sync on · last sync ${s.lastSync ? fmtDate(s.lastSync) : 'never'}`];
+  const parts = [`Following the auto-sync save from ${save?.createdBy ?? '?'}`];
+  parts.push(`last sync ${s.lastSync ? fmtDate(s.lastSync) : 'never'}`);
   const { pushAt, deletionAt } = status.pending ?? {};
   if (pushAt) parts.push(`${deletionAt ? 'changes incl. deletions' : 'changes'} upload at ${fmtTime(pushAt)}`);
   line.textContent = parts.join(' · ');
@@ -115,7 +155,6 @@ async function loadBackups() {
     ? `Last backup: ${fmtDate(b.createdAt)} from ${b.deviceName} (${fmtCounts(b.counts)})`
     : 'No backup yet.';
   renderSync(status);
-  const followsHead = status.autoSync?.enabled && b && status.autoSync.base?.hash === b.hash;
   const mine = status.extensions.find((e) => e.thisDevice);
   const others = status.extensions.length - (mine ? 1 : 0);
   $('extStatus').textContent =
@@ -126,7 +165,7 @@ async function loadBackups() {
     call('listSnapshots', { type: 'bookmarks' }),
     call('listSnapshots', { type: 'extensions' }),
   ]);
-  fillSnapshotSelect($('snapshot'), bmSnaps, (s) => followsHead && s.latest);
+  fillSnapshotSelect($('snapshot'), bmSnaps);
   fillSnapshotSelect($('extSnapshot'), extSnaps);
   resetPreview();
   resetExtCompare();
@@ -163,9 +202,17 @@ $('saveDevice').addEventListener('click', (e) =>
 // ---------- bookmarks ----------
 
 async function backupBookmarks(force, show) {
-  const b = await call('backupBookmarks', { force });
+  const autoSync = $('bmAuto').checked;
+  const b = await call('backupBookmarks', { force, autoSync });
   $('bmForceBackup').hidden = true;
-  if (b.status === 'unchanged') show(`Bookmarks unchanged since the last backup (${fmtCounts(b.counts)}).`);
+  if (b.status === 'sync-created') {
+    $('bmAuto').checked = false;
+    show(
+      `Created an auto-sync save with ${fmtCounts(b.counts)}. This browser now follows it.
+` +
+        `On other devices, pick it in "From" (dark orange) and click "Auto-sync with this save".`,
+    );
+  } else if (b.status === 'unchanged') show(`Bookmarks unchanged since the last backup (${fmtCounts(b.counts)}).`);
   else if (b.status === 'saved') show(`Backed up ${fmtCounts(b.counts)}.`);
   else if (b.status === 'confirm') {
     show(
@@ -200,30 +247,27 @@ const fmtSyncResult = (r) => {
   return pulled + status;
 };
 
+// The "Auto-sync" checkbox only changes what "Back up bookmarks" creates.
 $('bmAuto').addEventListener('change', (e) => {
-  const box = e.target;
-  if (box.checked) {
-    run(box, 'Turning on auto-sync', async (show) => {
-      try {
-        const snapshotId = $('snapshot').value || undefined;
-        const { merged, result } = await call('enableAutoSync', { snapshotId });
-        let text = 'Auto-sync is on.\n';
-        if (merged) text += `Merged the chosen backup: +${merged.added} added.\n`;
-        show(text + fmtSyncResult(result));
-      } catch (err) {
-        box.checked = false;
-        throw err;
-      }
-      await loadBackups();
-    });
-  } else {
-    run(box, 'Turning off auto-sync', async (show) => {
-      await call('disableAutoSync');
-      show('Auto-sync is off. Bookmarks here stay as they are.');
-      await loadBackups();
-    });
-  }
+  $('bmBackup').textContent = e.target.checked ? 'Create auto-sync save' : 'Back up bookmarks';
 });
+
+$('bmFollow').addEventListener('click', (e) =>
+  run(e.target, 'Joining the auto-sync save', async (show) => {
+    const result = await call('followSyncSave', { snapshotId: $('snapshot').value });
+    show(`This browser now follows the auto-sync save. Nothing here was deleted.
+${fmtSyncResult(result)}`);
+    await loadBackups();
+  }),
+);
+
+$('bmStopSync').addEventListener('click', (e) =>
+  run(e.target, 'Stopping auto-sync', async (show) => {
+    await call('stopSync');
+    show('Stopped syncing. Bookmarks here and the auto-sync save in Drive stay as they are.');
+    await loadBackups();
+  }),
+);
 
 $('bmSyncNow').addEventListener('click', (e) =>
   run(e.target, 'Syncing', async (show) => {
@@ -242,7 +286,10 @@ $('bmPushAnyway').addEventListener('click', (e) =>
 $('openSettings').addEventListener('click', () => chrome.runtime.openOptionsPage());
 $('bmForceBackup').addEventListener('click', (e) => run(e.target, 'Backing up bookmarks', (show) => backupBookmarks(true, show)));
 
-$('snapshot').addEventListener('change', resetPreview);
+$('snapshot').addEventListener('change', () => {
+  resetPreview();
+  updateSourceControls();
+});
 $('mode').addEventListener('change', resetPreview);
 
 $('preview').addEventListener('click', (e) =>

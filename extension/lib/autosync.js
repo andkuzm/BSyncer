@@ -12,6 +12,9 @@
 // Alarms are used instead of timers because the service worker can be stopped at any time.
 import { getSyncState, syncNow, isApplyingRemote } from './sync.js';
 
+// Following an auto-sync save (state from before per-save sync has no syncId and counts as off).
+const isSyncing = (state) => !!(state.enabled && state.syncId);
+
 const SETTINGS_KEY = 'settings';
 const DELETION_KEY = 'autoSyncLastDeletionAt';
 const PUSH_AT_KEY = 'autoSyncPushAt';
@@ -44,7 +47,7 @@ export async function saveSettings(input) {
 
 async function updateBadge() {
   const state = await getSyncState();
-  const problem = state.enabled && (state.paused || state.lastError);
+  const problem = isSyncing(state) && (state.paused || state.lastError);
   await chrome.action.setBadgeText({ text: problem ? '!' : '' });
   if (problem) await chrome.action.setBadgeBackgroundColor({ color: '#c2410c' });
 }
@@ -67,7 +70,7 @@ async function schedulePush(atLeastMs) {
 
 export async function ensureAlarms() {
   const state = await getSyncState();
-  if (!state.enabled) {
+  if (!isSyncing(state)) {
     await chrome.alarms.clear(PUSH_ALARM);
     await chrome.alarms.clear(PULL_ALARM);
     await chrome.storage.local.remove([PUSH_AT_KEY, DELETION_KEY]);
@@ -86,7 +89,7 @@ export async function ensureAlarms() {
 
 async function onLocalChange(kind) {
   if (isApplyingRemote()) return; // our own writes during a pull
-  if (!(await getSyncState()).enabled) return;
+  if (!isSyncing(await getSyncState())) return;
   if (kind === 'remove') await chrome.storage.local.set({ [DELETION_KEY]: Date.now() });
   await schedulePush();
 }
@@ -156,7 +159,7 @@ export function registerAutoSync() {
   chrome.runtime.onStartup.addListener(async () => {
     await ensureAlarms();
     const settings = await getSettings();
-    if (settings.pullEnabled && (await getSyncState()).enabled) {
+    if (settings.pullEnabled && isSyncing(await getSyncState())) {
       await runSync({ allowPush: !(await deletionPending(settings)) });
     }
   });

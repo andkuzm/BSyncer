@@ -13,7 +13,10 @@ h3 { font-size: 12px; font-weight: 600; color: #555; margin: 10px 0 4px; }
 .check { display: flex; align-items: center; gap: 4px; margin: 0; color: #c2410c; font-weight: 600; cursor: pointer; }
 .sync { color: #c2410c; margin: 6px 0; }
 .sync.warn { color: #9b1c1c; }
-option.synced { color: #c2410c; font-weight: 600; }
+optgroup.synced, option.synced { color: #c2410c; }
+option.following { font-weight: 700; }
+select.synced { color: #c2410c; }
+button.follow { color: #c2410c; border: 1px solid #c2410c; background: #fff7ed; border-radius: 3px; }
 .row + .row { margin-top: 6px; }
 section { border-top: 1px solid #e5e5e5; padding: 8px 0; }
 label { display: block; margin-bottom: 6px; color: #555; }
