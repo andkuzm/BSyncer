@@ -12,6 +12,8 @@ export const DEFAULT_SETTINGS = {
   backupOnClose: false,
   autoBackupLimit: 5,
   autoBackupLimitScope: 'device', // 'device': keep N per device · 'global': keep N across all devices
+  // Popup debug tools (always shown when the extension is loaded unpacked)
+  showDebug: false,
 };
 
 // chrome.alarms fire at most every 30 s.
@@ -21,7 +23,7 @@ const NUMBER_LIMITS = {
   pullIntervalMin: [1, 1440],
   autoBackupLimit: [1, 100],
 };
-const BOOLEANS = ['pullEnabled', 'syncOnStartup', 'backupOnClose'];
+const BOOLEANS = ['pullEnabled', 'syncOnStartup', 'backupOnClose', 'showDebug'];
 const CHOICES = { autoBackupLimitScope: ['device', 'global'] };
 
 export async function getSettings() {

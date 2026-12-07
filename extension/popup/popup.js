@@ -1,3 +1,5 @@
+import { getSettings } from '../lib/settings.js';
+
 const $ = (id) => document.getElementById(id);
 
 async function call(type, args) {
@@ -531,6 +533,13 @@ $('copy').addEventListener('click', () => {
 });
 
 // ---------- init ----------
+
+// Debug tools: always for unpacked (development) installs; store installs have an
+// update_url and only show them with "Show debug tools" ticked in Settings.
+(async () => {
+  const unpacked = !('update_url' in chrome.runtime.getManifest());
+  if (unpacked || (await getSettings()).showDebug) $('debug').hidden = false;
+})();
 
 (async () => {
   try {

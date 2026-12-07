@@ -1,5 +1,5 @@
 const NUMBER_FIELDS = ['addDelaySec', 'deleteDelayMin', 'pullIntervalMin', 'autoBackupLimit'];
-const CHECKBOXES = ['pullEnabled', 'syncOnStartup', 'backupOnClose'];
+const CHECKBOXES = ['pullEnabled', 'syncOnStartup', 'backupOnClose', 'showDebug'];
 const SELECTS = ['autoBackupLimitScope'];
 const $ = (id) => document.getElementById(id);
 const status = $('status');
