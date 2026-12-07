@@ -12,6 +12,7 @@ extension/          ← load this folder unpacked
   lib/drive.js      ← list / read / write / delete JSON in appDataFolder
   lib/device.js     ← per-install device id, name, type
   lib/bookmarks.js  ← collect bookmark tree; apply snapshot (merge / import / replace, dry-run preview)
+  lib/extensions.js ← installed extensions list; compare and re-apply on/off
   lib/sync.js       ← backup / restore, manifest.json, snapshot retention, safety copies
   popup/            ← UI (debug section has auth tests and wipe buttons)
 scripts/

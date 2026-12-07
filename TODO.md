@@ -4,13 +4,9 @@
 - [x] Google sign-in in Brave (`launchWebAuthFlow`, silent re-auth with `login_hint`)
 - [x] Device identity (id, name, type)
 - [x] Bookmarks: backup, restore (merge / import / replace), preview, safety copies, order-preserving merge
+- [x] Installed extensions: per-device list, compare with this browser, Web Store links for missing ones, re-apply on/off
 
 ## Next
-- [ ] **Installed extensions** (shared, with optional per-device on/off state)
-  - Save via `chrome.management`: id, name, version, enabled, store/homepage URL.
-  - Restore: an extension can't install other extensions, so show a checklist with
-    Chrome Web Store links; for ones already installed, apply the saved on/off state.
-  - Needs the `management` permission ("Manage your apps, extensions, and themes" warning).
 - [ ] **brave://flags** (per device or shared — TBD)
   - No extension API for flags, and content scripts can't run on `brave://` pages.
   - Flags live in the `Local State` file in the Brave user-data folder,

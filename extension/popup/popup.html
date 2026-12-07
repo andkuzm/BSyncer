@@ -27,11 +27,12 @@
   </section>
 
   <section>
-    <h2>Back up bookmarks</h2>
-    <p id="lastBackup" class="muted">Last backup: loading…</p>
+    <h2>Backup</h2>
+    <p id="bmStatus" class="muted">Bookmarks: loading…</p>
+    <p id="extStatus" class="muted">Extensions: loading…</p>
     <div class="row">
       <button id="backup" class="primary">Back up now</button>
-      <button id="forceBackup" class="danger" hidden>Back up anyway</button>
+      <button id="forceBackup" class="danger" hidden>Back up bookmarks anyway</button>
     </div>
   </section>
 
@@ -51,6 +52,19 @@
       <button id="preview">Preview</button>
       <button id="apply" class="primary" disabled>Apply</button>
     </div>
+  </section>
+
+  <section>
+    <h2>Restore extensions</h2>
+    <label>From
+      <select id="extSnapshot"><option value="">Loading…</option></select>
+    </label>
+    <div class="row">
+      <button id="extCompare">Compare</button>
+      <button id="extOpenMissing" disabled>Open missing in store</button>
+      <button id="extApplyStates" disabled>Apply on/off</button>
+    </div>
+    <ul id="extList" class="ext-list" hidden></ul>
   </section>
 
   <pre id="out">Ready.</pre>

@@ -33,4 +33,12 @@ pre {
 }
 pre.error { background: #fde8e8; color: #9b1c1c; }
 details summary { cursor: pointer; color: #777; }
+.ext-list { list-style: none; margin: 8px 0 0; padding: 0; max-height: 200px; overflow: auto; border: 1px solid #e5e5e5; }
+.ext-list li { display: flex; gap: 6px; align-items: baseline; padding: 3px 6px; border-bottom: 1px solid #f0f0f0; }
+.ext-list li:last-child { border-bottom: none; }
+.ext-list .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ext-list .tag { font-size: 11px; color: #777; white-space: nowrap; }
+.ext-list .tag.warn { color: #b45309; }
+.ext-list .tag.bad { color: #9b1c1c; }
+.ext-list a { font-size: 11px; white-space: nowrap; }
 #redirect { font: 11px monospace; }

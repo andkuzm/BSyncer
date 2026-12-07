@@ -4,11 +4,13 @@ import { getAccessToken, clearToken, getAccountEmail } from './lib/auth.js';
 import { listAll, writeJson, readJson } from './lib/drive.js';
 import { getDevice, updateDevice } from './lib/device.js';
 import {
-  backupBookmarks,
+  backupAll,
   getBackupStatus,
   listSnapshots,
   previewRestore,
   applyRestore,
+  compareExtensionSnapshot,
+  applyExtensionSnapshotStates,
   wipeLocalBookmarks,
   wipeDriveData,
 } from './lib/sync.js';
@@ -21,10 +23,12 @@ const handlers = {
   }),
   updateDevice: async ({ args }) => updateDevice(args),
   backupStatus: async () => getBackupStatus(),
-  backupBookmarks: async ({ args }) => backupBookmarks(args),
-  listSnapshots: async () => listSnapshots(),
+  backupAll: async ({ args }) => backupAll(args),
+  listSnapshots: async ({ args }) => listSnapshots(args),
   previewRestore: async ({ args }) => previewRestore(args),
   applyRestore: async ({ args }) => applyRestore(args),
+  compareExtensions: async ({ args }) => compareExtensionSnapshot(args),
+  applyExtensionStates: async ({ args }) => applyExtensionSnapshotStates(args),
 
   // --- auth ---
   redirectUrl: async () => chrome.identity.getRedirectURL(),

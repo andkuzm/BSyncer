@@ -26,9 +26,10 @@ async function run(button, label, fn) {
   }
 }
 
-const fmtDate = (iso) => (iso ? new Date(iso).toLocaleString() : '—');
 const KIND_LABEL = { backup: 'Backup', 'pre-restore': 'Copy before restore', 'pre-wipe': 'Copy before wipe' };
+const fmtDate = (iso) => (iso ? new Date(iso).toLocaleString() : '—');
 const fmtCounts = (c) => `${c?.bookmarks ?? 0} bookmarks, ${c?.folders ?? 0} folders`;
+const fmtExt = (c) => `${c?.total ?? 0} extensions, ${c?.enabled ?? 0} on`;
 
 // ---------- state ----------
 
@@ -42,16 +43,12 @@ async function loadState() {
   return account;
 }
 
-async function loadBackups() {
-  const status = await call('backupStatus');
-  $('lastBackup').textContent = status
-    ? `Last backup: ${fmtDate(status.createdAt)} from ${status.deviceName} (${fmtCounts(status.counts)})`
-    : 'No backup yet.';
-
-  const snaps = await call('listSnapshots');
-  const select = $('snapshot');
+function fillSnapshotSelect(select, snaps) {
   select.replaceChildren();
-  if (!snaps.length) select.append(new Option('No backups yet', ''));
+  if (!snaps.length) {
+    select.append(new Option('No backups yet', ''));
+    return;
+  }
   const backups = document.createElement('optgroup');
   backups.label = 'Backups';
   const safety = document.createElement('optgroup');
@@ -63,15 +60,36 @@ async function loadBackups() {
     else safety.append(new Option(`${KIND_LABEL[s.kind] ?? s.kind}: ${label}`, s.id));
   }
   for (const group of [backups, safety]) if (group.children.length) select.append(group);
-  select.selectedIndex = 0; // latest backup (server sorts it first)
+  select.selectedIndex = 0; // background sorts the latest backup first
+}
+
+async function loadBackups() {
+  const status = await call('backupStatus');
+  const b = status.bookmarks;
+  $('bmStatus').textContent = b
+    ? `Bookmarks: ${fmtDate(b.createdAt)} from ${b.deviceName} (${fmtCounts(b.counts)})`
+    : 'Bookmarks: no backup yet.';
+  const mine = status.extensions.find((e) => e.thisDevice);
+  const others = status.extensions.length - (mine ? 1 : 0);
+  $('extStatus').textContent =
+    (mine ? `Extensions: ${fmtDate(mine.createdAt)} (${fmtExt(mine.counts)})` : 'Extensions: no backup from this device yet.') +
+    (others ? ` · ${others} other device${others > 1 ? 's' : ''}` : '');
+
+  const [bmSnaps, extSnaps] = await Promise.all([
+    call('listSnapshots', { type: 'bookmarks' }),
+    call('listSnapshots', { type: 'extensions' }),
+  ]);
+  fillSnapshotSelect($('snapshot'), bmSnaps);
+  fillSnapshotSelect($('extSnapshot'), extSnaps);
   resetPreview();
+  resetExtCompare();
 }
 
 function resetPreview() {
   $('apply').disabled = true;
 }
 
-// ---------- actions ----------
+// ---------- account / device ----------
 
 $('signIn').addEventListener('click', (e) =>
   run(e.target, 'Signing in', async () => {
@@ -95,27 +113,36 @@ $('saveDevice').addEventListener('click', (e) =>
   }),
 );
 
+// ---------- backup ----------
+
 async function backup(force) {
-  const r = await call('backupBookmarks', { force });
+  const r = await call('backupAll', { force });
   $('forceBackup').hidden = true;
-  if (r.status === 'unchanged') show(`Nothing changed since the last backup (${fmtCounts(r.counts)}).`);
-  else if (r.status === 'saved') show(`Backed up ${fmtCounts(r.counts)}.`);
-  else if (r.status === 'confirm') {
-    show(
-      `This browser has much less than the stored backup:\n` +
-        `  here:   ${fmtCounts(r.local)}\n` +
-        `  backup: ${fmtCounts(r.remote)} (from ${r.remoteDevice})\n\n` +
+  const lines = [];
+
+  const e = r.extensions;
+  lines.push(e.status === 'unchanged' ? `Extensions: unchanged (${fmtExt(e.counts)}).` : `Extensions: saved ${fmtExt(e.counts)}.`);
+
+  const b = r.bookmarks;
+  if (b.status === 'unchanged') lines.push(`Bookmarks: unchanged (${fmtCounts(b.counts)}).`);
+  else if (b.status === 'saved') lines.push(`Bookmarks: saved ${fmtCounts(b.counts)}.`);
+  else if (b.status === 'confirm') {
+    lines.push(
+      `Bookmarks: NOT saved. This browser has much less than the stored backup:\n` +
+        `  here:   ${fmtCounts(b.local)}\n` +
+        `  backup: ${fmtCounts(b.remote)} (from ${b.remoteDevice})\n` +
         `On a new browser, restore first. Back up anyway only if the deletions are intended.`,
-      true,
     );
     $('forceBackup').hidden = false;
-    return;
   }
+  show(lines.join('\n'), b.status === 'confirm');
   await loadBackups();
 }
 
 $('backup').addEventListener('click', (e) => run(e.target, 'Backing up', () => backup(false)));
 $('forceBackup').addEventListener('click', (e) => run(e.target, 'Backing up', () => backup(true)));
+
+// ---------- bookmarks restore ----------
 
 $('snapshot').addEventListener('change', resetPreview);
 $('mode').addEventListener('change', resetPreview);
@@ -145,6 +172,115 @@ $('apply').addEventListener('click', (e) =>
     if (r.safety) text += `\nThe previous bookmarks were saved as "copy before restore" (${fmtDate(r.safety)}).`;
     show(text);
     await loadBackups();
+  }),
+);
+
+// ---------- extensions restore ----------
+
+let extMissingUrls = [];
+
+function resetExtCompare() {
+  $('extList').hidden = true;
+  $('extList').replaceChildren();
+  $('extOpenMissing').disabled = true;
+  $('extApplyStates').disabled = true;
+  extMissingUrls = [];
+}
+
+$('extSnapshot').addEventListener('change', resetExtCompare);
+
+function openTab(url, active = true) {
+  chrome.tabs.create({ url, active });
+}
+
+function extRow(it) {
+  const li = document.createElement('li');
+  const name = document.createElement('span');
+  name.className = 'name';
+  name.textContent = it.name;
+  name.title = it.id;
+  const tag = document.createElement('span');
+  tag.className = 'tag';
+  li.append(name, tag);
+
+  if (it.status === 'installed') {
+    if (it.stateDiffers) {
+      tag.classList.add('warn');
+      tag.textContent = `installed, ${it.enabled ? 'on' : 'off'} → will turn ${it.savedEnabled ? 'on' : 'off'}`;
+    } else {
+      tag.textContent = `installed, ${it.enabled ? 'on' : 'off'}`;
+    }
+    return li;
+  }
+
+  tag.classList.add('bad');
+  tag.textContent = 'missing';
+  if (it.install.kind === 'brave-mv2') {
+    const hint = document.createElement('span');
+    hint.className = 'tag';
+    hint.textContent = 'install via brave://settings/extensions/v2';
+    li.append(hint);
+  } else if (it.install.url) {
+    const a = document.createElement('a');
+    a.href = it.install.url;
+    a.textContent = it.install.kind === 'store' ? 'Web Store' : 'homepage';
+    a.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      openTab(it.install.url);
+    });
+    li.append(a);
+  } else {
+    const hint = document.createElement('span');
+    hint.className = 'tag';
+    hint.textContent = 'installed manually, no link';
+    li.append(hint);
+  }
+  return li;
+}
+
+$('extCompare').addEventListener('click', (e) =>
+  run(e.target, 'Comparing', async () => {
+    const snapshotId = $('extSnapshot').value;
+    if (!snapshotId) throw new Error('No extensions backup selected');
+    const { items, notInBackup, snapshot } = await call('compareExtensions', { snapshotId });
+
+    // Missing first, then state changes, then the rest.
+    const order = (it) => (it.status === 'missing' ? 0 : it.stateDiffers ? 1 : 2);
+    items.sort((a, b) => order(a) - order(b) || a.name.localeCompare(b.name));
+
+    const list = $('extList');
+    list.replaceChildren(...items.map(extRow));
+    list.hidden = !items.length;
+
+    const missing = items.filter((it) => it.status === 'missing');
+    const toToggle = items.filter((it) => it.status === 'installed' && it.stateDiffers);
+    extMissingUrls = missing.filter((it) => it.install.kind === 'store').map((it) => it.install.url);
+    $('extOpenMissing').disabled = !extMissingUrls.length;
+    $('extApplyStates').disabled = !toToggle.length;
+
+    show(
+      `Extensions from ${snapshot.device} at ${fmtDate(snapshot.createdAt)}:\n` +
+        `  missing here:        ${missing.length}\n` +
+        `  on/off differs:      ${toToggle.length}\n` +
+        `  installed, matching: ${items.length - missing.length - toToggle.length}\n` +
+        `  here but not in backup: ${notInBackup} (left alone)`,
+    );
+  }),
+);
+
+$('extOpenMissing').addEventListener('click', () => {
+  // Background tabs, so the popup stays open.
+  for (const url of extMissingUrls) openTab(url, false);
+  show(`Opened ${extMissingUrls.length} Web Store tabs in the background.\nAfter installing, click Compare again.`);
+});
+
+$('extApplyStates').addEventListener('click', (e) =>
+  run(e.target, 'Applying', async () => {
+    const r = await call('applyExtensionStates', { snapshotId: $('extSnapshot').value });
+    let text = `Changed on/off for ${r.changed} extensions.`;
+    if (r.failed.length) text += `\nCould not change:\n  ${r.failed.join('\n  ')}`;
+    show(text, r.failed.length > 0);
+    $('extCompare').click();
   }),
 );
 
@@ -203,8 +339,9 @@ $('copy').addEventListener('click', () => {
     const account = await loadState();
     if (account) await loadBackups();
     else {
-      $('lastBackup').textContent = 'Sign in to see your backups.';
-      $('snapshot').replaceChildren(new Option('Sign in first', ''));
+      $('bmStatus').textContent = 'Sign in to see your backups.';
+      $('extStatus').textContent = '';
+      for (const id of ['snapshot', 'extSnapshot']) $(id).replaceChildren(new Option('Sign in first', ''));
     }
   } catch (err) {
     show(String(err.message || err), true);
