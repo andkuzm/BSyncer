@@ -16,7 +16,7 @@ function New-Canvas([int]$w, [int]$h) {
     $g.TextRenderingHint = 'AntiAliasGridFit'
     $grad = New-Object System.Drawing.Drawing2D.LinearGradientBrush (
         (New-Object System.Drawing.Point 0, 0), (New-Object System.Drawing.Point $w, $h),
-        [System.Drawing.Color]::FromArgb(30, 64, 175), [System.Drawing.Color]::FromArgb(14, 116, 144))
+        [System.Drawing.Color]::FromArgb(34, 40, 98), [System.Drawing.Color]::FromArgb(15, 18, 52))
     $g.FillRectangle($grad, 0, 0, $w, $h)
     return @($bmp, $g)
 }
@@ -25,7 +25,7 @@ function New-Canvas([int]$w, [int]$h) {
 $bmp, $g = New-Canvas 440 280
 $g.DrawImage($icon, 32, 80, 120, 120)
 $white = [System.Drawing.Brushes]::White
-$soft = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(219, 234, 254))
+$soft = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(253, 214, 160))
 $g.DrawString('BSyncer', (New-Object System.Drawing.Font 'Segoe UI Semibold', 34), $white, 168, 86)
 $tag = "Bookmarks backup and sync`nthrough your own Google Drive"
 $g.DrawString($tag, (New-Object System.Drawing.Font 'Segoe UI', 12), $soft, 171, 144)
