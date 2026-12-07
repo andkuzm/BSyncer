@@ -6,24 +6,74 @@
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
-  <h1>BSyncer <small>spike</small></h1>
+  <header>
+    <h1>BSyncer</h1>
+    <span id="account" class="muted">not signed in</span>
+    <button id="signIn" class="link">Sign in</button>
+    <button id="signOut" class="link" hidden>Sign out</button>
+  </header>
 
-  <label for="redirect">Redirect URI (paste into OAuth client):</label>
-  <div class="row">
-    <input id="redirect" readonly>
-    <button id="copy" title="Copy">Copy</button>
-  </div>
+  <section>
+    <h2>This device</h2>
+    <div class="row">
+      <input id="deviceName" maxlength="60" placeholder="Device name">
+      <select id="deviceType">
+        <option value="desktop">Desktop</option>
+        <option value="laptop">Laptop</option>
+        <option value="other">Other</option>
+      </select>
+      <button id="saveDevice">Save</button>
+    </div>
+  </section>
 
-  <div class="buttons">
-    <button data-action="signIn">Sign in</button>
-    <button data-action="silentAuth">Test silent re-auth</button>
-    <button data-action="writeTest">Write test file</button>
-    <button data-action="readTest">Read test file</button>
-    <button data-action="list">List appData</button>
-    <button data-action="signOut">Sign out</button>
-  </div>
+  <section>
+    <h2>Back up bookmarks</h2>
+    <p id="lastBackup" class="muted">Last backup: loading…</p>
+    <div class="row">
+      <button id="backup" class="primary">Back up now</button>
+      <button id="forceBackup" class="danger" hidden>Back up anyway</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Restore bookmarks</h2>
+    <label>From
+      <select id="snapshot"><option value="">Loading…</option></select>
+    </label>
+    <label>Mode
+      <select id="mode">
+        <option value="merge">Merge: keep mine, add missing</option>
+        <option value="import">Import into a new folder</option>
+        <option value="replace">Replace mine with the backup</option>
+      </select>
+    </label>
+    <div class="row">
+      <button id="preview">Preview</button>
+      <button id="apply" class="primary" disabled>Apply</button>
+    </div>
+  </section>
 
   <pre id="out">Ready.</pre>
+
+  <details>
+    <summary>Debug</summary>
+    <label for="redirect">Redirect URI:</label>
+    <div class="row">
+      <input id="redirect" readonly>
+      <button id="copy">Copy</button>
+    </div>
+    <div class="buttons">
+      <button data-action="silentAuth">Test silent re-auth</button>
+      <button data-action="list">List appData</button>
+      <button data-action="writeTest">Write test file</button>
+      <button data-action="readTest">Read test file</button>
+    </div>
+    <p class="muted">Testing only. Click twice to confirm.</p>
+    <div class="buttons">
+      <button id="wipeLocal" class="danger">Delete local bookmarks</button>
+      <button id="wipeDrive" class="danger">Delete all Drive data</button>
+    </div>
+  </details>
 
   <script type="module" src="popup.js"></script>
 </body>

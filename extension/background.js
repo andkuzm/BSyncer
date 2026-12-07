@@ -1,16 +1,43 @@
-// Service worker: owns auth + Drive calls; popup talks to it via messages.
+// Service worker: owns auth, Drive and bookmark work; the popup talks to it via messages,
+// so a restore keeps running even if the popup closes.
 import { getAccessToken, clearToken, getAccountEmail } from './lib/auth.js';
-import { listAppData, writeJson, readJson } from './lib/drive.js';
+import { listAll, writeJson, readJson } from './lib/drive.js';
+import { getDevice, updateDevice } from './lib/device.js';
+import {
+  backupBookmarks,
+  getBackupStatus,
+  listSnapshots,
+  previewRestore,
+  applyRestore,
+  wipeLocalBookmarks,
+  wipeDriveData,
+} from './lib/sync.js';
 
 const handlers = {
-  redirectUrl: async () => chrome.identity.getRedirectURL(),
+  // --- app ---
+  getState: async () => ({
+    device: await getDevice(),
+    account: await getAccountEmail(),
+  }),
+  updateDevice: async ({ args }) => updateDevice(args),
+  backupStatus: async () => getBackupStatus(),
+  backupBookmarks: async ({ args }) => backupBookmarks(args),
+  listSnapshots: async () => listSnapshots(),
+  previewRestore: async ({ args }) => previewRestore(args),
+  applyRestore: async ({ args }) => applyRestore(args),
 
+  // --- auth ---
+  redirectUrl: async () => chrome.identity.getRedirectURL(),
   signIn: async () => {
     await getAccessToken({ interactive: true });
-    return 'Signed in';
+    return `Signed in as ${(await getAccountEmail()) ?? 'unknown account'}`;
+  },
+  signOut: async () => {
+    await clearToken();
+    return 'Signed out';
   },
 
-  // Spike check: does silent (prompt=none) re-auth work in Brave?
+  // --- debug ---
   silentAuth: async () => {
     const hint = await getAccountEmail();
     await chrome.storage.session.remove('gdriveToken');
@@ -21,28 +48,18 @@ const handlers = {
     }
     return `Silent re-auth OK (login_hint: ${hint ?? 'none'})`;
   },
-
-  signOut: async () => {
-    await clearToken();
-    return 'Signed out';
-  },
-
-  list: async () => listAppData({ interactive: true }),
-
+  list: async () => listAll({ interactive: true }),
   writeTest: async () =>
-    writeJson(
-      'spike-test.json',
-      { writtenAt: new Date().toISOString(), userAgent: navigator.userAgent },
-      { interactive: true },
-    ),
-
+    writeJson('spike-test.json', { writtenAt: new Date().toISOString() }, { interactive: true }),
   readTest: async () => readJson('spike-test.json', { interactive: true }),
+  wipeLocalBookmarks: async () => wipeLocalBookmarks(),
+  wipeDriveData: async () => wipeDriveData(),
 };
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   const handler = handlers[msg?.type];
   if (!handler) return false;
-  handler(msg)
+  handler({ args: msg.args ?? {} })
     .then((result) => sendResponse({ ok: true, result }))
     .catch((err) => sendResponse({ ok: false, error: String(err?.message || err) }));
   return true; // keep channel open for async response

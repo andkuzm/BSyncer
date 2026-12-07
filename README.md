@@ -9,8 +9,11 @@ extension/          ← load this folder unpacked
   config.js         ← put your OAuth CLIENT_ID here
   background.js     ← service worker, message handlers
   lib/auth.js       ← launchWebAuthFlow (implicit flow, silent re-auth with prompt=none)
-  lib/drive.js      ← list / read / write JSON in appDataFolder
-  popup/            ← test UI
+  lib/drive.js      ← list / read / write / delete JSON in appDataFolder
+  lib/device.js     ← per-install device id, name, type
+  lib/bookmarks.js  ← collect bookmark tree; apply snapshot (merge / import / replace, dry-run preview)
+  lib/sync.js       ← backup / restore, manifest.json, snapshot retention, safety copies
+  popup/            ← UI (debug section has auth tests and wipe buttons)
 scripts/
   make-icons.ps1    ← regenerates placeholder icons
   pack.ps1          ← builds dist/BSyncer-<version>.zip (strips "key")

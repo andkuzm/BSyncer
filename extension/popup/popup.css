@@ -1,24 +1,36 @@
 body {
-  width: 360px;
+  width: 380px;
   margin: 0;
   padding: 12px;
   font: 13px/1.4 system-ui, sans-serif;
   color: #1f1f1f;
 }
-h1 { font-size: 15px; margin: 0 0 10px; }
-h1 small { font-weight: normal; color: #888; }
-label { display: block; margin-bottom: 4px; color: #555; }
-.row { display: flex; gap: 6px; margin-bottom: 10px; }
-.row input { flex: 1; font: 11px monospace; padding: 4px; }
-.buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; }
-button { padding: 6px; cursor: pointer; }
+header { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+h1 { font-size: 16px; margin: 0; }
+h2 { font-size: 13px; margin: 0 0 6px; }
+section { border-top: 1px solid #e5e5e5; padding: 8px 0; }
+label { display: block; margin-bottom: 6px; color: #555; }
+label select { display: block; width: 100%; margin-top: 2px; }
+.muted { color: #777; margin: 0 0 6px; }
+header .muted { flex: 1; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row { display: flex; gap: 6px; }
+.row input { flex: 1; min-width: 0; padding: 4px; }
+.buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 6px 0; }
+button, select, input { font: inherit; }
+button { padding: 5px 10px; cursor: pointer; }
+button:disabled { cursor: default; opacity: .5; }
+button.primary { background: #fb542b; color: #fff; border: 1px solid #e0461f; border-radius: 3px; }
+button.danger { background: #9b1c1c; color: #fff; border: 1px solid #7f1515; border-radius: 3px; }
+button.link { background: none; border: none; color: #1a5fb4; padding: 0; text-decoration: underline; }
 pre {
   background: #f4f4f4;
   padding: 8px;
-  max-height: 220px;
+  max-height: 160px;
   overflow: auto;
   white-space: pre-wrap;
-  word-break: break-all;
-  margin: 0;
+  word-break: break-word;
+  margin: 8px 0;
 }
 pre.error { background: #fde8e8; color: #9b1c1c; }
+details summary { cursor: pointer; color: #777; }
+#redirect { font: 11px monospace; }
