@@ -1,5 +1,4 @@
 const $ = (id) => document.getElementById(id);
-const out = $('out');
 
 async function call(type, args) {
   const res = await chrome.runtime.sendMessage({ type, args });
@@ -8,19 +7,28 @@ async function call(type, args) {
   return res.result;
 }
 
-function show(text, isError = false) {
-  out.classList.toggle('error', isError);
-  out.textContent = typeof text === 'string' ? text : JSON.stringify(text, null, 2);
+// Each section has its own <pre class="out">; messages go to the section they came from.
+const outFor = (el) => el?.closest('section, details')?.querySelector('pre.out') ?? $('out');
+
+function showIn(el, text, isError = false) {
+  el.hidden = false;
+  el.classList.toggle('error', isError);
+  el.textContent = typeof text === 'string' ? text : JSON.stringify(text, null, 2);
 }
 
-// Runs an action with its button disabled; errors go to the output box.
+// Top-level messages (sign-in, startup errors).
+const show = (text, isError) => showIn($('out'), text, isError);
+
+// Runs an action with its button disabled. `fn` receives a `show` bound to the
+// button's section, so its messages (and errors) appear next to it.
 async function run(button, label, fn) {
+  const say = (text, isError = false) => showIn(outFor(button), text, isError);
   button.disabled = true;
-  show(`${label}…`);
+  say(`${label}…`);
   try {
-    await fn();
+    await fn(say);
   } catch (err) {
-    show(String(err.message || err), true);
+    say(String(err.message || err), true);
   } finally {
     button.disabled = false;
   }
@@ -92,7 +100,7 @@ function resetPreview() {
 // ---------- account / device ----------
 
 $('signIn').addEventListener('click', (e) =>
-  run(e.target, 'Signing in', async () => {
+  run(e.target, 'Signing in', async (show) => {
     show(await call('signIn'));
     await loadState();
     await loadBackups();
@@ -100,14 +108,14 @@ $('signIn').addEventListener('click', (e) =>
 );
 
 $('signOut').addEventListener('click', (e) =>
-  run(e.target, 'Signing out', async () => {
+  run(e.target, 'Signing out', async (show) => {
     show(await call('signOut'));
     await loadState();
   }),
 );
 
 $('saveDevice').addEventListener('click', (e) =>
-  run(e.target, 'Saving', async () => {
+  run(e.target, 'Saving', async (show) => {
     const d = await call('updateDevice', { name: $('deviceName').value, type: $('deviceType').value });
     show(`Saved: ${d.name} (${d.type})`);
   }),
@@ -115,7 +123,7 @@ $('saveDevice').addEventListener('click', (e) =>
 
 // ---------- bookmarks ----------
 
-async function backupBookmarks(force) {
+async function backupBookmarks(force, show) {
   const b = await call('backupBookmarks', { force });
   $('bmForceBackup').hidden = true;
   if (b.status === 'unchanged') show(`Bookmarks unchanged since the last backup (${fmtCounts(b.counts)}).`);
@@ -134,14 +142,14 @@ async function backupBookmarks(force) {
   await loadBackups();
 }
 
-$('bmBackup').addEventListener('click', (e) => run(e.target, 'Backing up bookmarks', () => backupBookmarks(false)));
-$('bmForceBackup').addEventListener('click', (e) => run(e.target, 'Backing up bookmarks', () => backupBookmarks(true)));
+$('bmBackup').addEventListener('click', (e) => run(e.target, 'Backing up bookmarks', (show) => backupBookmarks(false, show)));
+$('bmForceBackup').addEventListener('click', (e) => run(e.target, 'Backing up bookmarks', (show) => backupBookmarks(true, show)));
 
 $('snapshot').addEventListener('change', resetPreview);
 $('mode').addEventListener('change', resetPreview);
 
 $('preview').addEventListener('click', (e) =>
-  run(e.target, 'Calculating', async () => {
+  run(e.target, 'Calculating', async (show) => {
     const snapshotId = $('snapshot').value;
     if (!snapshotId) throw new Error('No backup selected');
     const mode = $('mode').value;
@@ -159,7 +167,7 @@ $('preview').addEventListener('click', (e) =>
 );
 
 $('apply').addEventListener('click', (e) =>
-  run(e.target, 'Restoring', async () => {
+  run(e.target, 'Restoring', async (show) => {
     const r = await call('applyRestore', { snapshotId: $('snapshot').value, mode: $('mode').value });
     let text = `Done. Added ${r.stats.added}, removed ${r.stats.removed}, skipped ${r.stats.skipped}.`;
     if (r.safety) text += `\nThe previous bookmarks were saved as "copy before restore" (${fmtDate(r.safety)}).`;
@@ -171,7 +179,7 @@ $('apply').addEventListener('click', (e) =>
 // ---------- extensions ----------
 
 $('extBackup').addEventListener('click', (e) =>
-  run(e.target, 'Backing up extensions', async () => {
+  run(e.target, 'Backing up extensions', async (show) => {
     const r = await call('backupExtensions');
     show(
       r.status === 'unchanged'
@@ -243,56 +251,57 @@ function extRow(it) {
   return li;
 }
 
-$('extCompare').addEventListener('click', (e) =>
-  run(e.target, 'Comparing', async () => {
-    const snapshotId = $('extSnapshot').value;
-    if (!snapshotId) throw new Error('No extensions backup selected');
-    const { items, notInBackup, snapshot } = await call('compareExtensions', { snapshotId });
+// Compares the selected list with this browser, renders it, and returns a summary.
+async function compareExt() {
+  const snapshotId = $('extSnapshot').value;
+  if (!snapshotId) throw new Error('No extensions backup selected');
+  const { items, notInBackup, snapshot } = await call('compareExtensions', { snapshotId });
 
-    // Missing first, then state changes, then the rest.
-    const order = (it) => (it.status === 'missing' ? 0 : it.stateDiffers ? 1 : 2);
-    items.sort((a, b) => order(a) - order(b) || a.name.localeCompare(b.name));
+  // Missing first, then state changes, then the rest.
+  const order = (it) => (it.status === 'missing' ? 0 : it.stateDiffers ? 1 : 2);
+  items.sort((a, b) => order(a) - order(b) || a.name.localeCompare(b.name));
 
-    const list = $('extList');
-    list.replaceChildren(...items.map(extRow));
-    list.hidden = !items.length;
+  const list = $('extList');
+  list.replaceChildren(...items.map(extRow));
+  list.hidden = !items.length;
 
-    const missing = items.filter((it) => it.status === 'missing');
-    const toToggle = items.filter((it) => it.status === 'installed' && it.stateDiffers);
-    extMissingUrls = missing.filter((it) => it.install.kind === 'store').map((it) => it.install.url);
-    $('extOpenMissing').disabled = !extMissingUrls.length;
-    $('extApplyStates').disabled = !toToggle.length;
+  const missing = items.filter((it) => it.status === 'missing');
+  const toToggle = items.filter((it) => it.status === 'installed' && it.stateDiffers);
+  extMissingUrls = missing.filter((it) => it.install.kind === 'store').map((it) => it.install.url);
+  $('extOpenMissing').disabled = !extMissingUrls.length;
+  $('extApplyStates').disabled = !toToggle.length;
 
-    show(
-      `Extensions from ${snapshot.device} at ${fmtDate(snapshot.createdAt)}:\n` +
-        `  missing here:        ${missing.length}\n` +
-        `  on/off differs:      ${toToggle.length}\n` +
-        `  installed, matching: ${items.length - missing.length - toToggle.length}\n` +
-        `  here but not in backup: ${notInBackup} (left alone)`,
-    );
-  }),
-);
+  return (
+    `Extensions from ${snapshot.device} at ${fmtDate(snapshot.createdAt)}:\n` +
+    `  missing here:        ${missing.length}\n` +
+    `  on/off differs:      ${toToggle.length}\n` +
+    `  installed, matching: ${items.length - missing.length - toToggle.length}\n` +
+    `  here but not in backup: ${notInBackup} (left alone)`
+  );
+}
+
+$('extCompare').addEventListener('click', (e) => run(e.target, 'Comparing', async (show) => show(await compareExt())));
 
 $('extOpenMissing').addEventListener('click', () => {
   // Background tabs, so the popup stays open.
   for (const url of extMissingUrls) openTab(url, false);
-  show(`Opened ${extMissingUrls.length} Web Store tabs in the background.\nAfter installing, click Compare again.`);
+  showIn($('extOut'), `Opened ${extMissingUrls.length} Web Store tabs in the background.\nAfter installing, click Compare again.`);
 });
 
 $('extApplyStates').addEventListener('click', (e) =>
-  run(e.target, 'Applying', async () => {
+  run(e.target, 'Applying', async (show) => {
     const r = await call('applyExtensionStates', { snapshotId: $('extSnapshot').value });
     let text = `Changed on/off for ${r.changed} extensions.`;
     if (r.failed.length) text += `\nCould not change:\n  ${r.failed.join('\n  ')}`;
+    text += `\n\n${await compareExt()}`; // refresh the list
     show(text, r.failed.length > 0);
-    $('extCompare').click();
   }),
 );
 
 // ---------- debug ----------
 
 document.querySelectorAll('[data-action]').forEach((btn) =>
-  btn.addEventListener('click', () => run(btn, btn.dataset.action, async () => show(await call(btn.dataset.action)))),
+  btn.addEventListener('click', () => run(btn, btn.dataset.action, async (show) => show(await call(btn.dataset.action)))),
 );
 
 // Destructive buttons: first click arms (label changes for 4s), second click runs.
@@ -315,7 +324,7 @@ function confirmButton(button, label, fn) {
   });
 }
 
-confirmButton($('wipeLocal'), 'Deleting local bookmarks', async () => {
+confirmButton($('wipeLocal'), 'Deleting local bookmarks', async (show) => {
   const r = await call('wipeLocalBookmarks');
   show(
     r.removed
@@ -325,7 +334,7 @@ confirmButton($('wipeLocal'), 'Deleting local bookmarks', async () => {
   await loadBackups();
 });
 
-confirmButton($('wipeDrive'), 'Deleting Drive data', async () => {
+confirmButton($('wipeDrive'), 'Deleting Drive data', async (show) => {
   const r = await call('wipeDriveData');
   show(`Deleted ${r.deleted} files from Drive.`);
   await loadBackups();
@@ -333,7 +342,7 @@ confirmButton($('wipeDrive'), 'Deleting Drive data', async () => {
 
 $('copy').addEventListener('click', () => {
   navigator.clipboard.writeText($('redirect').value);
-  show('Copied redirect URI.');
+  showIn(outFor($('copy')), 'Copied redirect URI.');
 });
 
 // ---------- init ----------

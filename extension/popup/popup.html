@@ -12,6 +12,7 @@
     <button id="signIn" class="link">Sign in</button>
     <button id="signOut" class="link" hidden>Sign out</button>
   </header>
+  <pre id="out" class="out" hidden></pre>
 
   <section>
     <h2>This device</h2>
@@ -24,6 +25,7 @@
       </select>
       <button id="saveDevice">Save</button>
     </div>
+    <pre class="out" hidden></pre>
   </section>
 
   <section>
@@ -48,6 +50,7 @@
       <button id="preview">Preview</button>
       <button id="apply" class="primary" disabled>Apply</button>
     </div>
+    <pre id="bmOut" class="out" hidden></pre>
   </section>
 
   <section>
@@ -65,10 +68,9 @@
       <button id="extOpenMissing" disabled>Open missing in store</button>
       <button id="extApplyStates" disabled>Apply on/off</button>
     </div>
+    <pre id="extOut" class="out" hidden></pre>
     <ul id="extList" class="ext-list" hidden></ul>
   </section>
-
-  <pre id="out">Ready.</pre>
 
   <details>
     <summary>Debug</summary>
@@ -88,6 +90,7 @@
       <button id="wipeLocal" class="danger">Delete local bookmarks</button>
       <button id="wipeDrive" class="danger">Delete all Drive data</button>
     </div>
+    <pre class="out" hidden></pre>
   </details>
 
   <script type="module" src="popup.js"></script>
