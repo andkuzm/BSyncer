@@ -1,0 +1,42 @@
+[
+  {
+    "out": "screenshot-1-1280x800.png",
+    "source": "popup-bookmarks.png",
+    "crop": [1284, 76, 420, 600],
+    "redact": [
+      { "rect": [1358, 86, 152, 26], "fill": "#ffffff", "text": "you@gmail.com", "color": "#777777", "at": [1364, 91], "size": 13 },
+      { "rect": [1297, 407, 146, 28], "fill": "#fb542b", "text": "Back up bookmarks", "color": "#ffffff", "center": true, "size": 13 }
+    ],
+    "title": "Your bookmarks, safe in your own Google Drive",
+    "bullets": [
+      "Back up with one click, or automatically when the browser closes",
+      "Auto-sync saves keep every device up to date",
+      "Restore by merging, into a new folder, or replacing — with a preview first"
+    ]
+  },
+  {
+    "out": "screenshot-2-1280x800.png",
+    "source": "popup-extensions.png",
+    "crop": [1254, 76, 420, 572],
+    "title": "Set up a new browser in minutes",
+    "bullets": [
+      "Saves which extensions each device has, and whether they're on",
+      "Shows what's missing, with Web Store links",
+      "Switches extensions on or off to match"
+    ]
+  },
+  {
+    "out": "screenshot-3-1280x800.png",
+    "source": "settings.png",
+    "crop": [495, 645, 915, 362],
+    "title": "Everything in one place",
+    "subtitle": "See every backup in your Drive and delete the ones you don't need."
+  },
+  {
+    "out": "screenshot-4-1280x800.png",
+    "source": "settings.png",
+    "crop": [495, 138, 915, 292],
+    "title": "Automatic backups, on your terms",
+    "subtitle": "Back up when the browser closes, and keep only as many as you want — per device or overall."
+  }
+]

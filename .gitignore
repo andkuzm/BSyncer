@@ -2,3 +2,6 @@
 *.pem
 dist/
 node_modules/
+
+# Raw screenshots may contain personal data; only framed store/screenshot-*.png are committed
+store/raw/

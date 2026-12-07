@@ -248,6 +248,7 @@ async function backupBookmarks(force, show) {
   $('bmForceBackup').hidden = true;
   if (b.status === 'sync-created') {
     $('bmAuto').checked = false;
+    $('bmBackup').textContent = 'Back up bookmarks'; // label follows the checkbox
     show(
       `Created an auto-sync save with ${fmtCounts(b.counts)}. This browser now follows it.\n` +
         `On other devices, pick it in "From" (dark orange) and click "Auto-sync with this save".`,
