@@ -11,6 +11,7 @@
     <span id="account" class="muted">not signed in</span>
     <button id="signIn" class="link">Sign in</button>
     <button id="signOut" class="link" hidden>Sign out</button>
+    <button id="openBackups" class="link" title="See and delete backups stored in Drive">Backups</button>
     <button id="openSettings" class="link">Settings</button>
   </header>
   <pre id="out" class="out" hidden></pre>
@@ -59,7 +60,6 @@
     <div class="row">
       <button id="preview">Preview</button>
       <button id="apply" class="primary" disabled>Apply</button>
-      <button id="bmDelete" class="danger" title="Delete the selected backup from Drive (click twice)">Delete</button>
     </div>
     <div class="row">
       <button id="bmFollow" class="follow" hidden>Auto-sync with this save</button>
@@ -81,7 +81,6 @@
       <button id="extCompare">Compare</button>
       <button id="extOpenMissing" disabled>Open missing in store</button>
       <button id="extApplyStates" disabled>Apply on/off</button>
-      <button id="extDelete" class="danger" title="Delete the selected list from Drive (click twice)">Delete</button>
     </div>
     <pre id="extOut" class="out" hidden></pre>
     <ul id="extList" class="ext-list" hidden></ul>

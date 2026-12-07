@@ -7,7 +7,7 @@
 - [x] Installed extensions: per-device list, compare with this browser, Web Store links for missing ones, re-apply on/off
 - [x] Bookmarks auto-sync per save: "Auto-sync" saves are live copies devices follow (three-way sync,
       delayed deletion upload, shrink guard, options page); regular backups stay fixed
-- [x] Delete backups and auto-sync saves from the popup
+- [x] Backup manager (settings page): table of everything in Drive, select and delete
 - [x] Automatic backups on browser close (best effort, repeated at next start); limit per device or overall
 - [x] Optional sync when Brave starts
 - [ ] Rename auto-sync saves (currently labelled by creating device and date)

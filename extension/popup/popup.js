@@ -292,6 +292,9 @@ $('bmPushAnyway').addEventListener('click', (e) =>
 );
 
 $('openSettings').addEventListener('click', () => chrome.runtime.openOptionsPage());
+$('openBackups').addEventListener('click', () =>
+  chrome.tabs.create({ url: chrome.runtime.getURL('options/options.html#backups') }),
+);
 $('bmForceBackup').addEventListener('click', (e) => run(e.target, 'Backing up bookmarks', (show) => backupBookmarks(true, show)));
 
 $('snapshot').addEventListener('change', () => {
@@ -489,31 +492,6 @@ confirmButton($('wipeLocal'), 'Deleting local bookmarks', async (show) => {
 confirmButton($('wipeDrive'), 'Deleting Drive data', async (show) => {
   const r = await call('wipeDriveData');
   show(`Deleted ${r.deleted} files from Drive.`);
-  await loadBackups();
-});
-
-// ---------- deleting backups ----------
-
-confirmButton($('bmDelete'), 'Deleting', async (show) => {
-  const select = $('snapshot');
-  const snapshotId = select.value;
-  if (!snapshotId) throw new Error('Nothing selected');
-  const label = select.selectedOptions[0]?.textContent ?? '';
-  const r = await call('deleteSnapshot', { type: 'bookmarks', snapshotId });
-  show(
-    r.kind === 'sync'
-      ? `Deleted the auto-sync save (${r.deleted} versions). Devices following it will show that it no longer exists.`
-      : `Deleted: ${label}`,
-  );
-  await loadBackups();
-});
-
-confirmButton($('extDelete'), 'Deleting', async (show) => {
-  const select = $('extSnapshot');
-  if (!select.value) throw new Error('Nothing selected');
-  const label = select.selectedOptions[0]?.textContent ?? '';
-  await call('deleteSnapshot', { type: 'extensions', snapshotId: select.value });
-  show(`Deleted: ${label}`);
   await loadBackups();
 });
 

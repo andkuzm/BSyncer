@@ -4,7 +4,20 @@
   <meta charset="UTF-8">
   <title>BSyncer settings</title>
   <style>
-    body { font: 14px/1.5 system-ui, sans-serif; color: #1f1f1f; max-width: 600px; margin: 32px auto; padding: 0 16px; }
+    body { font: 14px/1.5 system-ui, sans-serif; color: #1f1f1f; max-width: 900px; margin: 32px auto; padding: 0 16px; }
+    .field { max-width: 600px; }
+    .toolbar { display: flex; gap: 8px; align-items: center; margin: 8px 0; }
+    .toolbar button { margin-top: 0; }
+    button.secondary { background: #fff; color: #1f1f1f; border-color: #ccc; }
+    button.danger { background: #9b1c1c; border-color: #7f1515; }
+    button:disabled { opacity: .5; cursor: default; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid #eee; white-space: nowrap; }
+    th { background: #fafafa; position: sticky; top: 0; }
+    td.num, th.num { text-align: right; }
+    tr.sync td { color: #c2410c; }
+    tr.selected td { background: #fff7ed; }
+    tr:hover td { background: #f7f7f7; }
     h1 { font-size: 20px; }
     h2 { font-size: 15px; margin-top: 28px; border-bottom: 1px solid #e5e5e5; padding-bottom: 4px; }
     .field { display: grid; grid-template-columns: 1fr 140px; gap: 4px 12px; align-items: center; margin: 12px 0; }
@@ -89,6 +102,31 @@
   </div>
 
   <button id="save">Save</button><span id="status"></span>
+
+  <h2 id="backups">Backups in Drive</h2>
+  <p class="hint">
+    Everything BSyncer keeps in your Google Drive. Tick what you don't need and delete it.
+    Deleting an auto-sync save removes all its versions; devices following it will show that it no longer exists.
+  </p>
+  <div class="toolbar">
+    <button id="refresh" class="secondary">Refresh</button>
+    <button id="deleteSelected" class="danger" disabled>Delete selected</button>
+    <span id="backupsStatus" class="hint"></span>
+  </div>
+  <table id="backupsTable">
+    <thead>
+      <tr>
+        <th><input type="checkbox" id="selectAll" title="Select all"></th>
+        <th>Date</th>
+        <th>Data</th>
+        <th>Kind</th>
+        <th>Device</th>
+        <th class="num">Size</th>
+        <th>Notes</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
 
   <script type="module" src="options.js"></script>
 </body>

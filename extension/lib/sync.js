@@ -505,50 +505,113 @@ async function repoint(type, files, pick) {
 }
 
 /**
+ * Everything BSyncer keeps in Drive, one row per backup file, and one row per
+ * auto-sync save (covering all its versions). Newest first.
+ */
+export async function listAllBackups() {
+  const manifest = await readManifest();
+  const state = await getSyncState();
+  const files = await listAll(auth);
+  const rows = [];
+
+  for (const type of ['bookmarks', 'extensions']) {
+    const latest = protectedNames(manifest, type);
+    for (const f of files) {
+      if (!f.name.startsWith(prefix(type))) continue;
+      const p = parseSnapshotName(type, f.name);
+      if (!p) continue;
+      rows.push({
+        id: f.id,
+        type,
+        kind: p.kind,
+        time: f.modifiedTime,
+        deviceName: deviceName(manifest, p.devicePrefix),
+        size: Number(f.size ?? 0),
+        latest: latest.has(f.name),
+      });
+    }
+  }
+
+  for (const [syncId, save] of Object.entries(manifest.data.syncSaves)) {
+    const versions = files.filter((f) => f.name.startsWith(`${SYNC_PREFIX}${syncId}/`));
+    rows.push({
+      id: `${SYNC_REF}${syncId}`,
+      type: 'bookmarks',
+      kind: 'sync',
+      time: save.head?.updatedAt ?? save.createdAt,
+      deviceName: deviceName(manifest, save.createdBy),
+      size: versions.reduce((sum, f) => sum + Number(f.size ?? 0), 0),
+      versions: versions.length,
+      counts: save.head?.counts,
+      following: isSyncing(state) && state.syncId === syncId,
+    });
+  }
+
+  return rows.sort((a, b) => (b.time ?? '').localeCompare(a.time ?? ''));
+}
+
+/** Delete several backups / auto-sync saves; returns per-item results. */
+export async function deleteSnapshots({ items }) {
+  return exclusive(async () => {
+    const results = [];
+    for (const item of items ?? []) {
+      try {
+        results.push({ ...item, ok: true, ...(await deleteSnapshotInner(item)) });
+      } catch (err) {
+        results.push({ ...item, ok: false, error: String(err?.message || err) });
+      }
+    }
+    return results;
+  });
+}
+
+/**
  * Delete a backup or an auto-sync save.
  *  - "sync:<id>": removes every version of that save; devices following it will report
  *    that it no longer exists (this device stops following it)
  *  - a snapshot file: if the manifest pointed at it, it now points at the next newest backup
  */
-export async function deleteSnapshot({ type, snapshotId }) {
-  return exclusive(async () => {
-    const manifest = await readManifest();
+export async function deleteSnapshot(item) {
+  return exclusive(() => deleteSnapshotInner(item));
+}
 
-    if (snapshotId?.startsWith(SYNC_REF)) {
-      const syncId = snapshotId.slice(SYNC_REF.length);
-      const versions = (await listAll(auth)).filter((f) => f.name.startsWith(`${SYNC_PREFIX}${syncId}/`));
-      for (const f of versions) await deleteFile(f.id, auth);
-      delete manifest.data.syncSaves[syncId];
+async function deleteSnapshotInner({ type, snapshotId }) {
+  const manifest = await readManifest();
+
+  if (snapshotId?.startsWith(SYNC_REF)) {
+    const syncId = snapshotId.slice(SYNC_REF.length);
+    const versions = (await listAll(auth)).filter((f) => f.name.startsWith(`${SYNC_PREFIX}${syncId}/`));
+    for (const f of versions) await deleteFile(f.id, auth);
+    delete manifest.data.syncSaves[syncId];
+    await writeJson(MANIFEST, manifest, auth);
+    const state = await getSyncState();
+    if (state.syncId === syncId) await setSyncState({ enabled: false, syncId: null, paused: null });
+    return { deleted: versions.length, kind: 'sync' };
+  }
+
+  const files = await listSnapshotFiles(type);
+  const file = files.find((f) => f.id === snapshotId);
+  if (!file) throw new Error('That backup no longer exists');
+  await deleteFile(file.id, auth);
+  const rest = files.filter((f) => f.id !== file.id);
+
+  if (type === 'bookmarks' && manifest.data.bookmarks?.latest === file.name) {
+    const next = await repoint(type, rest, () => true);
+    if (next) manifest.data.bookmarks = next;
+    else delete manifest.data.bookmarks;
+    await writeJson(MANIFEST, manifest, auth);
+  }
+  if (type === 'extensions') {
+    const entry = Object.entries(manifest.data.extensions ?? {}).find(([, e]) => e.latest === file.name);
+    if (entry) {
+      const [deviceId] = entry;
+      const next = await repoint(type, rest, (f) => deviceId.startsWith(f.devicePrefix));
+      if (next) manifest.data.extensions[deviceId] = { latest: next.latest, hash: next.hash, counts: next.counts, createdAt: next.createdAt };
+      else delete manifest.data.extensions[deviceId];
       await writeJson(MANIFEST, manifest, auth);
-      const state = await getSyncState();
-      if (state.syncId === syncId) await setSyncState({ enabled: false, syncId: null, paused: null });
-      return { deleted: versions.length, kind: 'sync' };
     }
-
-    const files = await listSnapshotFiles(type);
-    const file = files.find((f) => f.id === snapshotId);
-    if (!file) throw new Error('That backup no longer exists');
-    await deleteFile(file.id, auth);
-    const rest = files.filter((f) => f.id !== file.id);
-
-    if (type === 'bookmarks' && manifest.data.bookmarks?.latest === file.name) {
-      const next = await repoint(type, rest, () => true);
-      if (next) manifest.data.bookmarks = next;
-      else delete manifest.data.bookmarks;
-      await writeJson(MANIFEST, manifest, auth);
-    }
-    if (type === 'extensions') {
-      const entry = Object.entries(manifest.data.extensions ?? {}).find(([, e]) => e.latest === file.name);
-      if (entry) {
-        const [deviceId] = entry;
-        const next = await repoint(type, rest, (f) => deviceId.startsWith(f.devicePrefix));
-        if (next) manifest.data.extensions[deviceId] = { latest: next.latest, hash: next.hash, counts: next.counts, createdAt: next.createdAt };
-        else delete manifest.data.extensions[deviceId];
-        await writeJson(MANIFEST, manifest, auth);
-      }
-    }
-    return { deleted: 1, kind: file.kind };
-  });
+  }
+  return { deleted: 1, kind: file.kind };
 }
 
 // ---------- extensions restore ----------

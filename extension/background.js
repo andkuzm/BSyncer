@@ -17,7 +17,8 @@ import {
   createSyncSave,
   followSyncSave,
   stopSync,
-  deleteSnapshot,
+  listAllBackups,
+  deleteSnapshots,
   getLastAutoBackup,
 } from './lib/sync.js';
 import { registerAutoSync, ensureAlarms, getSettings, saveSettings, getPending, syncFromPopup } from './lib/autosync.js';
@@ -37,9 +38,10 @@ const handlers = {
     pending: await getPending(),
     lastAutoBackup: await getLastAutoBackup(),
   }),
-  deleteSnapshot: async ({ args }) => {
+  listAllBackups: async () => listAllBackups(),
+  deleteSnapshots: async ({ args }) => {
     try {
-      return await deleteSnapshot(args);
+      return await deleteSnapshots(args);
     } finally {
       await ensureAlarms(); // deleting the followed auto-sync save stops syncing
     }
