@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BSyncer — back up and sync bookmarks through your own Google Drive</title>
+  <meta name="description" content="BSyncer backs up, restores and syncs your bookmarks and extensions list through your own Google Drive. Open source, no servers, no tracking.">
+  <link rel="icon" href="icon-128.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <header class="site">
+    <img src="icon-128.png" alt="">
+    <h1>BSyncer</h1>
+  </header>
+  <p class="tagline">Back up, restore and sync your bookmarks and extensions list through your own Google Drive.</p>
+
+  <nav class="links">
+    <a class="button" href="https://github.com/andkuzm/BSyncer">Source code on GitHub</a>
+    <a href="privacy.html">Privacy policy</a>
+    <a href="https://github.com/andkuzm/BSyncer/issues">Help &amp; feedback</a>
+  </nav>
+
+  <h2>Why</h2>
+  <p>
+    Some browsers, Brave among them, sync between devices without keeping a copy in the cloud:
+    to set up a new browser you need another device that already has your data. BSyncer keeps
+    that copy in your own Google Drive, so a new browser can be restored on its own.
+  </p>
+
+  <h2>What it does</h2>
+  <ul>
+    <li><strong>Bookmarks backup and restore.</strong> Restore by merging (adds what's missing, keeps the
+      original order), into a new folder, or by replacing. Every restore can be previewed, and a copy of
+      your current bookmarks is saved first.</li>
+    <li><strong>Auto-sync saves.</strong> A live copy of your bookmarks that every device following it keeps
+      up to date. Deletions wait a configurable delay before they're uploaded, and sync pauses instead of
+      uploading if most of your bookmarks suddenly disappear.</li>
+    <li><strong>Extensions list.</strong> Saves which extensions each device has and whether they're on.
+      On a new browser it shows what's missing, with store links, and can switch extensions on or off to
+      match.</li>
+    <li><strong>Automatic backups</strong> when the browser closes, with a limit per device or overall.</li>
+    <li><strong>Backup manager</strong> listing everything stored in Drive, to delete what you don't need.</li>
+  </ul>
+
+  <h2>Where your data goes</h2>
+  <p>
+    Only to your own Google Drive, in the hidden app folder that only BSyncer can see. BSyncer has no
+    servers, no analytics and no ads; nobody but you can read your backups. Details are in the
+    <a href="privacy.html">privacy policy</a>.
+  </p>
+
+  <h2>What it can't do</h2>
+  <p>
+    Browser extensions have no access to saved passwords, autofill data, most browser settings or
+    browser flags, so BSyncer can't back those up. Open tabs and sessions are better handled by a
+    dedicated session manager.
+  </p>
+
+  <p class="note">
+    BSyncer is an independent open-source project (Apache License 2.0). It works with Brave and other
+    Chromium-based browsers and is not affiliated with or endorsed by Brave Software, Inc. or Google LLC.
+  </p>
+
+  <footer>
+    <a href="privacy.html">Privacy policy</a> · <a href="https://github.com/andkuzm/BSyncer">GitHub</a> ·
+    <a href="https://github.com/andkuzm/BSyncer/issues">Contact</a>
+  </footer>
+</main>
+</body>
+</html>

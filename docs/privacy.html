@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BSyncer — Privacy policy</title>
+  <link rel="icon" href="icon-128.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <header class="site">
+    <img src="icon-128.png" alt="">
+    <h1>Privacy policy</h1>
+  </header>
+  <p class="tagline">BSyncer browser extension · Effective 7 December 2026</p>
+
+  <p class="note">
+    <strong>In short:</strong> BSyncer stores your bookmarks and your extensions list only in your own
+    Google Drive, in a hidden folder that only BSyncer can access. It has no servers, collects no
+    analytics, shows no ads and shares nothing with anyone.
+  </p>
+
+  <h2>What BSyncer reads and stores</h2>
+  <table>
+    <tr><th>Data</th><th>What for</th><th>Where it's kept</th></tr>
+    <tr>
+      <td>Bookmarks: titles, web addresses and folder structure</td>
+      <td>Backups, restores and syncing between your devices</td>
+      <td>Your Google Drive (hidden app folder); written back to your browser when you restore or sync</td>
+    </tr>
+    <tr>
+      <td>Installed extensions: ID, name, version, on/off state, homepage address</td>
+      <td>Showing what's missing on another device and restoring the on/off state</td>
+      <td>Your Google Drive (hidden app folder)</td>
+    </tr>
+    <tr>
+      <td>A random device ID and the device name you choose</td>
+      <td>Labelling which device made each backup</td>
+      <td>In the extension on that device, and in your Google Drive</td>
+    </tr>
+    <tr>
+      <td>Your Google account email address</td>
+      <td>Telling Google which of your signed-in accounts to use, so BSyncer can renew access without asking again</td>
+      <td>Only in the extension's local storage on that device; never uploaded</td>
+    </tr>
+    <tr>
+      <td>Google access token</td>
+      <td>Authorising requests to your Google Drive</td>
+      <td>Only in the extension's memory for the browser session</td>
+    </tr>
+    <tr>
+      <td>Settings (delays, automatic backups, limits)</td>
+      <td>How BSyncer behaves</td>
+      <td>In the extension; the automatic-backup limit is also stored in your Google Drive so all your devices use it</td>
+    </tr>
+  </table>
+  <p>
+    BSyncer does not read your browsing history, page contents, passwords, form data, cookies or
+    anything else beyond what's listed above.
+  </p>
+
+  <h2>Google Drive access</h2>
+  <p>
+    BSyncer asks Google only for the <code>drive.appdata</code> permission. It lets BSyncer create and
+    read files in a hidden folder of your Drive reserved for BSyncer. BSyncer can't see or change any
+    of your other Drive files, and other apps can't see BSyncer's folder.
+  </p>
+  <p>
+    All communication with Google uses encrypted HTTPS connections. Google stores the files under your
+    account according to <a href="https://policies.google.com/privacy">Google's privacy policy</a>.
+  </p>
+
+  <h2>Sharing</h2>
+  <p>
+    BSyncer has no servers of its own, and the developer has no access to your data. Nothing is sold,
+    shared with third parties, used for advertising, used to determine creditworthiness, or read by
+    people. No analytics or tracking of any kind are included.
+  </p>
+
+  <h2>Limited Use</h2>
+  <p>
+    BSyncer's use and transfer of information received from Google APIs adheres to the
+    <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>,
+    including the Limited Use requirements. The use of user data also complies with the
+    <a href="https://developer.chrome.com/docs/webstore/program-policies/limited-use">Chrome Web Store User Data Policy, including the Limited Use requirements</a>.
+    Data is used only to provide BSyncer's single purpose: backing up, restoring and syncing your
+    bookmarks and extensions list through your own Google Drive.
+  </p>
+
+  <h2>Keeping and deleting your data</h2>
+  <ul>
+    <li>Backups stay in your Drive until you delete them. Use <em>Backups in Drive</em> on BSyncer's
+      settings page to delete individual backups.</li>
+    <li>To delete everything BSyncer stored: in Google Drive, open <em>Settings → Manage apps</em>, find
+      BSyncer and choose <em>Delete hidden app data</em>.</li>
+    <li>To revoke BSyncer's access to your Google account: visit
+      <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.</li>
+    <li>Removing the extension deletes its local storage (device ID, settings, saved email).</li>
+  </ul>
+
+  <h2>Changes</h2>
+  <p>
+    If this policy changes, the new version will be published on this page with a new effective date,
+    and changes to how data is handled will be described in the extension's release notes.
+  </p>
+
+  <h2>Contact</h2>
+  <p>
+    Questions or requests: open an issue at
+    <a href="https://github.com/andkuzm/BSyncer/issues">github.com/andkuzm/BSyncer/issues</a>.
+  </p>
+
+  <p class="note">
+    BSyncer is an independent open-source project and is not affiliated with or endorsed by
+    Brave Software, Inc. or Google LLC.
+  </p>
+
+  <footer>
+    <a href="index.html">BSyncer home</a> · <a href="https://github.com/andkuzm/BSyncer">GitHub</a>
+  </footer>
+</main>
+</body>
+</html>
