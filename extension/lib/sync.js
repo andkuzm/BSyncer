@@ -130,13 +130,18 @@ export async function getBackupStatus() {
 export async function listSnapshots() {
   const manifest = await readManifest();
   const devices = Object.entries(manifest.devices);
-  return (await listSnapshotFiles()).map((f) => ({
+  const snaps = (await listSnapshotFiles()).map((f) => ({
     id: f.id,
     kind: f.kind,
     modifiedTime: f.modifiedTime,
     latest: f.name === manifest.data.bookmarks?.latest,
     deviceName: devices.find(([id]) => id.startsWith(f.devicePrefix))?.[1].name ?? f.devicePrefix,
   }));
+  // Latest backup first, then other backups, then safety copies (each newest first).
+  // Safety copies are newer than the backup after any restore, so plain
+  // newest-first order would preselect a safety copy instead of the backup.
+  const rank = (s) => (s.latest ? 0 : s.kind === 'backup' ? 1 : 2);
+  return snaps.sort((a, b) => rank(a) - rank(b)); // stable: keeps newest-first within a group
 }
 
 async function loadSnapshot(id) {
@@ -149,7 +154,7 @@ async function loadSnapshot(id) {
 export async function previewRestore({ snapshotId, mode }) {
   const s = await loadSnapshot(snapshotId);
   const stats = await applyBookmarks(s.roots, mode, { dryRun: true });
-  return { stats, snapshot: { createdAt: s.createdAt, device: s.device?.name, counts: s.counts } };
+  return { stats, snapshot: { kind: s.kind, createdAt: s.createdAt, device: s.device?.name, counts: s.counts } };
 }
 
 export async function applyRestore({ snapshotId, mode }) {

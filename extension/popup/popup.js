@@ -27,6 +27,7 @@ async function run(button, label, fn) {
 }
 
 const fmtDate = (iso) => (iso ? new Date(iso).toLocaleString() : '—');
+const KIND_LABEL = { backup: 'Backup', 'pre-restore': 'Copy before restore', 'pre-wipe': 'Copy before wipe' };
 const fmtCounts = (c) => `${c?.bookmarks ?? 0} bookmarks, ${c?.folders ?? 0} folders`;
 
 // ---------- state ----------
@@ -51,13 +52,18 @@ async function loadBackups() {
   const select = $('snapshot');
   select.replaceChildren();
   if (!snaps.length) select.append(new Option('No backups yet', ''));
+  const backups = document.createElement('optgroup');
+  backups.label = 'Backups';
+  const safety = document.createElement('optgroup');
+  safety.label = 'Safety copies (taken automatically)';
   for (const s of snaps) {
     let label = `${fmtDate(s.modifiedTime)} · ${s.deviceName}`;
     if (s.latest) label += ' (latest)';
-    if (s.kind === 'pre-restore') label += ' (copy before restore)';
-    if (s.kind === 'pre-wipe') label += ' (copy before wipe)';
-    select.append(new Option(label, s.id));
+    if (s.kind === 'backup') backups.append(new Option(label, s.id));
+    else safety.append(new Option(`${KIND_LABEL[s.kind] ?? s.kind}: ${label}`, s.id));
   }
+  for (const group of [backups, safety]) if (group.children.length) select.append(group);
+  select.selectedIndex = 0; // latest backup (server sorts it first)
   resetPreview();
 }
 
@@ -121,7 +127,8 @@ $('preview').addEventListener('click', (e) =>
     const mode = $('mode').value;
     const { stats, snapshot } = await call('previewRestore', { snapshotId, mode });
     let text =
-      `Backup from ${snapshot.device} at ${fmtDate(snapshot.createdAt)}\n(${fmtCounts(snapshot.counts)})\n\n` +
+      `${KIND_LABEL[snapshot.kind] ?? 'Backup'} from ${snapshot.device} at ${fmtDate(snapshot.createdAt)}\n` +
+      `(${fmtCounts(snapshot.counts)})\n\n` +
       `Will add:    ${stats.added}\n`;
     if (mode === 'replace') text += `Will DELETE: ${stats.removed}\n`;
     if (mode === 'merge') text += `Already here: ${stats.skipped}\n`;
