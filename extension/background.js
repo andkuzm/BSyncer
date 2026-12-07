@@ -2,7 +2,7 @@
 // so a restore keeps running even if the popup closes.
 import { getAccessToken, clearToken, getAccountEmail } from './lib/auth.js';
 import { listAll, writeJson, readJson } from './lib/drive.js';
-import { getDevice, updateDevice } from './lib/device.js';
+import { getDevice } from './lib/device.js';
 import {
   backupBookmarks,
   backupExtensions,
@@ -20,6 +20,9 @@ import {
   listAllBackups,
   deleteSnapshots,
   getLastAutoBackup,
+  renameDevice,
+  listOtherDevices,
+  adoptDevice,
 } from './lib/sync.js';
 import { registerAutoSync, ensureAlarms, getSettings, saveSettings, getPending, syncFromPopup } from './lib/autosync.js';
 
@@ -32,7 +35,9 @@ const handlers = {
     device: await getDevice(),
     account: await getAccountEmail(),
   }),
-  updateDevice: async ({ args }) => updateDevice(args),
+  updateDevice: async ({ args }) => renameDevice(args),
+  listOtherDevices: async () => listOtherDevices(),
+  adoptDevice: async ({ args }) => adoptDevice(args),
   backupStatus: async () => ({
     ...(await getBackupStatus()),
     pending: await getPending(),

@@ -2,7 +2,8 @@
 
 ## Done
 - [x] Google sign-in in Brave (`launchWebAuthFlow`, silent re-auth with `login_hint`)
-- [x] Device identity (id, name, type)
+- [x] Device identity (id, name): rename updates Drive right away; "Same device as…" takes over an
+      earlier device's identity after a reinstall or on a new profile
 - [x] Bookmarks: backup, restore (merge / import / replace), preview, safety copies, order-preserving merge
 - [x] Installed extensions: per-device list, compare with this browser, Web Store links for missing ones, re-apply on/off
 - [x] Bookmarks auto-sync per save: "Auto-sync" saves are live copies devices follow (three-way sync,

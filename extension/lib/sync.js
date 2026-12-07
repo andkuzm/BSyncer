@@ -19,7 +19,7 @@
 // Local auto-sync state (chrome.storage.local):
 //   autoSync:           { enabled, syncId, base: { hash }, lastSync, lastResult, lastError, paused }
 //   autoSyncBaseRoots:  the bookmark tree as of the last sync (the "base" for three-way apply)
-import { getDevice } from './device.js';
+import { getDevice, updateDevice, setDeviceIdentity } from './device.js';
 import { collectBookmarks, applyBookmarks, applyThreeWay, clearBookmarks, countRoots } from './bookmarks.js';
 import { collectExtensions, countExtensions, hashInput, compareExtensions, applyExtensionStates } from './extensions.js';
 import { readJson, writeJson, createJson, listAll, readJsonById, deleteFile } from './drive.js';
@@ -83,7 +83,7 @@ async function readManifest() {
 }
 
 function touchDevice(manifest, device) {
-  manifest.devices[device.id] = { name: device.name, type: device.type, lastSeen: now() };
+  manifest.devices[device.id] = { name: device.name, lastSeen: now() };
 }
 
 const deviceName = (manifest, idOrPrefix) =>
@@ -96,7 +96,7 @@ function protectedNames(manifest, type) {
   return new Set();
 }
 
-const deviceInfo = (device) => ({ id: device.id, name: device.name, type: device.type });
+const deviceInfo = (device) => ({ id: device.id, name: device.name });
 
 async function writeSnapshot(type, kind, device, data, hash, counts) {
   const createdAt = now();
@@ -492,6 +492,71 @@ export async function followSyncSave({ snapshotId }) {
 /** Stop following; local bookmarks and the save in Drive stay as they are. */
 export async function stopSync() {
   return setSyncState({ enabled: false, paused: null, lastError: null });
+}
+
+// ---------- device identity ----------
+
+/** Rename this device locally and in Drive. If Drive can't be reached, the name goes up with the next upload. */
+export async function renameDevice({ name }) {
+  const device = await updateDevice({ name });
+  try {
+    await exclusive(async () => {
+      const manifest = await readManifest();
+      touchDevice(manifest, device);
+      await writeJson(MANIFEST, manifest, auth);
+    });
+    return { device, saved: 'drive' };
+  } catch (err) {
+    return { device, saved: 'local', error: String(err?.message || err) };
+  }
+}
+
+/** Number of files in Drive made by a device (backups, safety copies, auto-sync versions). */
+const filesByDevice = (files, deviceId) => files.filter((f) => f.name.endsWith(`_${deviceId.slice(0, 8)}.json`)).length;
+
+/** Other devices known in Drive, for "Same device as…". Most recently seen first. */
+export async function listOtherDevices() {
+  const manifest = await readManifest();
+  const me = await getDevice();
+  const files = await listAll(auth);
+  return Object.entries(manifest.devices)
+    .filter(([id]) => id !== me.id)
+    .map(([id, d]) => ({
+      id,
+      name: d.name,
+      lastSeen: d.lastSeen ?? null,
+      files: filesByDevice(files, id),
+      hasExtensions: !!manifest.data.extensions?.[id],
+    }))
+    .sort((a, b) => (b.lastSeen ?? '').localeCompare(a.lastSeen ?? ''));
+}
+
+/**
+ * Take over an existing device's identity: from now on this browser's backups, extension
+ * list and automatic-backup limit count as that device's. This browser's previous id is
+ * removed from the device list if nothing in Drive refers to it.
+ */
+export async function adoptDevice({ deviceId }) {
+  return exclusive(async () => {
+    const manifest = await readManifest();
+    const target = manifest.devices[deviceId];
+    if (!target) throw new Error('That device is no longer listed in Drive');
+    const previous = await getDevice();
+    if (previous.id === deviceId) return { device: previous, removedPrevious: false };
+
+    const files = await listAll(auth);
+    const referenced =
+      filesByDevice(files, previous.id) > 0 ||
+      !!manifest.data.extensions?.[previous.id] ||
+      manifest.data.bookmarks?.deviceId === previous.id ||
+      Object.values(manifest.data.syncSaves).some((s) => s.createdBy === previous.id || s.head?.deviceId === previous.id);
+    if (!referenced) delete manifest.devices[previous.id];
+
+    const device = await setDeviceIdentity({ id: deviceId, name: target.name });
+    touchDevice(manifest, device);
+    await writeJson(MANIFEST, manifest, auth);
+    return { device, removedPrevious: !referenced };
+  });
 }
 
 // ---------- deleting backups ----------

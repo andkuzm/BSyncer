@@ -20,12 +20,19 @@
     <h2>This device</h2>
     <div class="row">
       <input id="deviceName" maxlength="60" placeholder="Device name">
-      <select id="deviceType">
-        <option value="desktop">Desktop</option>
-        <option value="laptop">Laptop</option>
-        <option value="other">Other</option>
-      </select>
       <button id="saveDevice">Save</button>
+    </div>
+    <div id="adoptRow" hidden>
+      <label>Same device as
+        <select id="adoptDevice"></select>
+      </label>
+      <p class="muted">
+        After reinstalling BSyncer or on a new profile, pick this computer's earlier device so its
+        extension list and automatic backups continue. Don't pick a device that's still in use elsewhere.
+      </p>
+      <div class="row">
+        <button id="adoptButton">Use this device's identity</button>
+      </div>
     </div>
     <pre class="out" hidden></pre>
   </section>

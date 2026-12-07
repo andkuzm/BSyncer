@@ -50,7 +50,6 @@ const fmtExt = (c) => `${c?.total ?? 0} extensions, ${c?.enabled ?? 0} on`;
 async function loadState() {
   const { device, account } = await call('getState');
   $('deviceName').value = device.name;
-  $('deviceType').value = device.type;
   $('account').textContent = account ?? 'not signed in';
   $('signIn').hidden = !!account;
   $('signOut').hidden = !account;
@@ -189,7 +188,7 @@ $('signIn').addEventListener('click', (e) =>
   run(e.target, 'Signing in', async (show) => {
     show(await call('signIn'));
     await loadState();
-    await loadBackups();
+    await Promise.all([loadBackups(), loadOtherDevices()]);
   }),
 );
 
@@ -202,10 +201,43 @@ $('signOut').addEventListener('click', (e) =>
 
 $('saveDevice').addEventListener('click', (e) =>
   run(e.target, 'Saving', async (show) => {
-    const d = await call('updateDevice', { name: $('deviceName').value, type: $('deviceType').value });
-    show(`Saved: ${d.name} (${d.type})`);
+    const r = await call('updateDevice', { name: $('deviceName').value });
+    $('deviceName').value = r.device.name;
+    show(
+      r.saved === 'drive'
+        ? `Renamed to "${r.device.name}" on all devices.`
+        : `Renamed to "${r.device.name}" here; Drive wasn't reachable (${r.error}), so other devices see it after the next upload.`,
+      r.saved !== 'drive',
+    );
+    await loadBackups();
   }),
 );
+
+// "Same device as…": other devices known in Drive.
+async function loadOtherDevices() {
+  const devices = await call('listOtherDevices');
+  const select = $('adoptDevice');
+  select.replaceChildren(
+    ...devices.map((d) => {
+      const seen = d.lastSeen ? `last seen ${fmtDate(d.lastSeen)}` : 'never seen';
+      return new Option(`${d.name} · ${seen} · ${d.files} files${d.hasExtensions ? ' · extension list' : ''}`, d.id);
+    }),
+  );
+  $('adoptRow').hidden = devices.length === 0;
+}
+
+confirmButton($('adoptButton'), 'Switching identity', async (show) => {
+  const deviceId = $('adoptDevice').value;
+  if (!deviceId) throw new Error('No device selected');
+  const r = await call('adoptDevice', { deviceId });
+  await loadState();
+  show(
+    `This browser is now "${r.device.name}".` +
+      (r.removedPrevious ? '
+Its previous identity had nothing in Drive and was removed from the device list.' : ''),
+  );
+  await Promise.all([loadBackups(), loadOtherDevices()]);
+});
 
 // ---------- bookmarks ----------
 
@@ -506,7 +538,7 @@ $('copy').addEventListener('click', () => {
   try {
     $('redirect').value = await call('redirectUrl');
     const account = await loadState();
-    if (account) await loadBackups();
+    if (account) await Promise.all([loadBackups(), loadOtherDevices()]);
     else {
       $('bmStatus').textContent = 'Sign in to see your backups.';
       $('extStatus').textContent = '';
