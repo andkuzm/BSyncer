@@ -5,6 +5,7 @@
 - [x] Device identity (id, name, type)
 - [x] Bookmarks: backup, restore (merge / import / replace), preview, safety copies, order-preserving merge
 - [x] Installed extensions: per-device list, compare with this browser, Web Store links for missing ones, re-apply on/off
+- [x] Bookmarks auto-sync: three-way sync across devices, delayed deletion upload, shrink guard, options page
 
 ## Next
 - [ ] **brave://flags** (per device or shared — TBD)
@@ -29,11 +30,12 @@
   - No extension API, and Brave has no export for it. Likely not feasible.
 
 ## Later
-- [ ] Scheduled and triggered backups (timer, startup, bookmark changes, idle)
-- [ ] Options page (account, data types, schedule, device)
 - [ ] History (optional, last N days, compressed)
 - [ ] Encryption with passphrase — not needed for bookmarks alone; required for passwords
-- [ ] Concurrent manifest writes from several devices
+- [ ] Concurrent pushes: two devices pushing within the same few seconds — the later one wins the manifest
+      pointer and the earlier device's changes can be lost on its next pull. Fix: re-read the manifest right
+      before writing it and retry the round if the head moved.
+- [ ] Auto-sync: folder renames propagate as delete + add (contents re-created); bookmark moves likewise
 - [ ] Chrome Web Store release: privacy policy, listing, OAuth consent screen to production, naming (trademark)
 
 ## Not planned

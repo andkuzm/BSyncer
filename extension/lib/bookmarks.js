@@ -82,11 +82,45 @@ function makeOps(dryRun, stats) {
   return ops;
 }
 
+// ---------- item keys ----------
+// An item's identity for merging and sync: root + folder path + (url | folder title).
 // Folders match by title, bookmarks by URL within the same folder.
+const itemKey = (node, role, path) =>
+  JSON.stringify(node.url ? ['B', role, ...path, node.url] : ['F', role, ...path, node.title]);
+
+function walk(roots, visit) {
+  const rec = (list, role, path) => {
+    for (const n of list ?? []) {
+      visit(itemKey(n, role, path), n);
+      if (!n.url) rec(n.children, role, [...path, n.title]);
+    }
+  };
+  for (const role of ROLES) rec(roots[role], role, []);
+}
+
+function keyMap(roots) {
+  const map = new Map();
+  walk(roots, (k, n) => map.has(k) || map.set(k, n));
+  return map;
+}
+
+const ALLOW_ALL = () => true;
+
+function hasAllowed(node, role, path, allow) {
+  const inner = [...path, node.title];
+  return (node.children ?? []).some(
+    (c) => allow(itemKey(c, role, inner)) || (!c.url && hasAllowed(c, role, inner, allow)),
+  );
+}
+
 // Missing items are inserted right after their preceding sibling from the snapshot
 // (the last item that was matched or inserted), so the original order is kept.
 // If the user reordered things locally, inserts follow the nearest matched neighbour.
-async function mergeInto(ops, stats, localChildren, parentId, list = []) {
+// `ctx.allow(key)` limits which missing items may be added (sync uses it so items
+// deleted on this device aren't re-added); a missing folder is still created when
+// something inside it is allowed.
+async function mergeInto(ops, stats, localChildren, parentId, list = [], ctx) {
+  const { role, path, allow } = ctx;
   const local = [...localChildren]; // mirrors the folder's current order as we insert
   let pos = -1; // local index of the last matched/inserted item
 
@@ -99,9 +133,12 @@ async function mergeInto(ops, stats, localChildren, parentId, list = []) {
     if (match) {
       pos = local.indexOf(match);
       if (n.url) stats.skipped++;
-      else await mergeInto(ops, stats, match.children ?? [], match.id, n.children);
+      else await mergeInto(ops, stats, match.children ?? [], match.id, n.children, { ...ctx, path: [...path, n.title] });
       continue;
     }
+
+    const allowed = allow(itemKey(n, role, path));
+    if (!allowed && (n.url || !hasAllowed(n, role, path, allow))) continue;
 
     const index = pos + 1;
     const details = n.url
@@ -110,8 +147,68 @@ async function mergeInto(ops, stats, localChildren, parentId, list = []) {
     const created = await ops.create(details);
     local.splice(index, 0, { inserted: true }); // keeps indices in sync with the real folder
     pos = index;
-    if (!n.url) await ops.createAll(created.id, n.children);
+    if (!n.url) await mergeInto(ops, stats, [], created.id, n.children, { ...ctx, path: [...path, n.title] });
   }
+}
+
+/**
+ * Three-way sync apply: bring changes made remotely (base → remote) into the local
+ * bookmarks without undoing changes made locally (base → local).
+ *  - added remotely, missing here            → added (in snapshot order)
+ *  - deleted remotely, still here            → deleted
+ *    (a folder is only removed once it's empty, so local additions inside it survive)
+ *  - renamed remotely, not renamed here      → renamed
+ *  - added or deleted locally                → left as is (pushed later)
+ */
+export async function applyThreeWay(base, remote) {
+  const stats = { added: 0, removed: 0, renamed: 0, skipped: 0 };
+  const B = keyMap(base);
+  const R = keyMap(remote);
+
+  let local = await localRoots();
+  const localTree = Object.fromEntries(ROLES.map((r) => [r, local[r]?.children ?? []]));
+  const L = keyMap(localTree);
+
+  // Renames (bookmark title changes; folder renames look like delete + add).
+  for (const [k, r] of R) {
+    const b = B.get(k);
+    const l = L.get(k);
+    if (r.url && b && l && b.title === l.title && r.title !== b.title) {
+      await chrome.bookmarks.update(l.id, { title: r.title });
+      stats.renamed++;
+    }
+  }
+
+  // Deletions, children before parents.
+  const toDelete = new Set([...B.keys()].filter((k) => !R.has(k) && L.has(k)));
+  const prune = async (list, role, path) => {
+    for (const n of [...list]) {
+      const k = itemKey(n, role, path);
+      if (n.url) {
+        if (toDelete.has(k)) {
+          await chrome.bookmarks.remove(n.id);
+          stats.removed++;
+        }
+        continue;
+      }
+      await prune(n.children ?? [], role, [...path, n.title]);
+      if (toDelete.has(k) && !(await chrome.bookmarks.getChildren(n.id)).length) {
+        await chrome.bookmarks.remove(n.id);
+        stats.removed++;
+      }
+    }
+  };
+  for (const role of ROLES) await prune(localTree[role], role, []);
+
+  // Additions: only items that are new on the remote side (not in base).
+  local = await localRoots();
+  const ops = makeOps(false, stats);
+  const allow = (k) => !B.has(k);
+  for (const role of ROLES) {
+    if (!local[role] || !remote[role]?.length) continue;
+    await mergeInto(ops, stats, local[role].children ?? [], local[role].id, remote[role], { role, path: [], allow });
+  }
+  return stats;
 }
 
 /** Delete every bookmark and folder in the bar / other / mobile roots. Returns items removed. */
@@ -162,7 +259,7 @@ export async function applyBookmarks(roots, mode, { dryRun = false } = {}) {
       for (const child of target.children ?? []) await ops.remove(child);
       await ops.createAll(target.id, list);
     } else {
-      await mergeInto(ops, stats, target.children ?? [], target.id, list);
+      await mergeInto(ops, stats, target.children ?? [], target.id, list, { role, path: [], allow: ALLOW_ALL });
     }
   }
   return stats;

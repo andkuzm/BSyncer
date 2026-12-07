@@ -14,7 +14,13 @@ import {
   applyExtensionSnapshotStates,
   wipeLocalBookmarks,
   wipeDriveData,
+  enableAutoSync,
+  disableAutoSync,
 } from './lib/sync.js';
+import { registerAutoSync, ensureAlarms, getSettings, saveSettings, getPending, syncFromPopup } from './lib/autosync.js';
+
+// Listeners must be registered synchronously at startup so events wake the worker.
+registerAutoSync();
 
 const handlers = {
   // --- app ---
@@ -23,7 +29,7 @@ const handlers = {
     account: await getAccountEmail(),
   }),
   updateDevice: async ({ args }) => updateDevice(args),
-  backupStatus: async () => getBackupStatus(),
+  backupStatus: async () => ({ ...(await getBackupStatus()), pending: await getPending() }),
   backupBookmarks: async ({ args }) => backupBookmarks(args),
   backupExtensions: async () => backupExtensions(),
   listSnapshots: async ({ args }) => listSnapshots(args),
@@ -31,6 +37,23 @@ const handlers = {
   applyRestore: async ({ args }) => applyRestore(args),
   compareExtensions: async ({ args }) => compareExtensionSnapshot(args),
   applyExtensionStates: async ({ args }) => applyExtensionSnapshotStates(args),
+
+  // --- auto-sync ---
+  enableAutoSync: async ({ args }) => {
+    try {
+      return await enableAutoSync(args);
+    } finally {
+      await ensureAlarms();
+    }
+  },
+  disableAutoSync: async () => {
+    const state = await disableAutoSync();
+    await ensureAlarms();
+    return state;
+  },
+  syncNow: async ({ args }) => syncFromPopup(args),
+  getSettings: async () => getSettings(),
+  saveSettings: async ({ args }) => saveSettings(args),
 
   // --- auth ---
   redirectUrl: async () => chrome.identity.getRedirectURL(),

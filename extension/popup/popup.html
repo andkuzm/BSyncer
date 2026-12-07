@@ -11,6 +11,7 @@
     <span id="account" class="muted">not signed in</span>
     <button id="signIn" class="link">Sign in</button>
     <button id="signOut" class="link" hidden>Sign out</button>
+    <button id="openSettings" class="link">Settings</button>
   </header>
   <pre id="out" class="out" hidden></pre>
 
@@ -33,7 +34,15 @@
     <p id="bmStatus" class="muted">Loading…</p>
     <div class="row">
       <button id="bmBackup" class="primary">Back up bookmarks</button>
+      <label class="check" title="Keep this browser's bookmarks in sync with the backup chosen in 'From' below, on every device that has auto-sync on">
+        <input type="checkbox" id="bmAuto"> Auto-sync
+      </label>
       <button id="bmForceBackup" class="danger" hidden>Back up anyway</button>
+    </div>
+    <p id="bmSync" class="sync" hidden></p>
+    <div class="row" id="bmSyncActions" hidden>
+      <button id="bmSyncNow">Sync now</button>
+      <button id="bmPushAnyway" class="danger" hidden>Push anyway</button>
     </div>
     <h3>Restore</h3>
     <label>From

@@ -51,7 +51,8 @@ async function loadState() {
   return account;
 }
 
-function fillSnapshotSelect(select, snaps) {
+// `synced`: the backup this device's auto-sync follows (shown in dark orange).
+function fillSnapshotSelect(select, snaps, synced = () => false) {
   select.replaceChildren();
   if (!snaps.length) {
     select.append(new Option('No backups yet', ''));
@@ -64,11 +65,47 @@ function fillSnapshotSelect(select, snaps) {
   for (const s of snaps) {
     let label = `${fmtDate(s.modifiedTime)} · ${s.deviceName}`;
     if (s.latest) label += ' (latest)';
-    if (s.kind === 'backup') backups.append(new Option(label, s.id));
-    else safety.append(new Option(`${KIND_LABEL[s.kind] ?? s.kind}: ${label}`, s.id));
+    if (s.kind === 'backup') {
+      const opt = new Option(synced(s) ? `${label} · auto-sync` : label, s.id);
+      if (synced(s)) opt.className = 'synced';
+      backups.append(opt);
+    } else {
+      safety.append(new Option(`${KIND_LABEL[s.kind] ?? s.kind}: ${label}`, s.id));
+    }
   }
   for (const group of [backups, safety]) if (group.children.length) select.append(group);
   select.selectedIndex = 0; // background sorts the latest backup first
+}
+
+const fmtTime = (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+function renderSync(status) {
+  const s = status.autoSync ?? {};
+  const line = $('bmSync');
+  $('bmAuto').checked = !!s.enabled;
+  $('bmSyncActions').hidden = !s.enabled;
+  $('bmPushAnyway').hidden = !s.paused;
+  line.hidden = !s.enabled;
+  line.classList.remove('warn');
+  if (!s.enabled) return;
+
+  if (s.paused) {
+    line.classList.add('warn');
+    line.textContent =
+      `Auto-sync paused: this browser has much less than the synced copy ` +
+      `(${fmtCounts(s.paused.local)} vs ${fmtCounts(s.paused.remote)}). ` +
+      `Push anyway if the deletions are intended, or restore from a backup.`;
+    return;
+  }
+  if (s.lastError) {
+    line.classList.add('warn');
+    line.textContent = `Auto-sync error (${fmtDate(s.lastError.at)}): ${s.lastError.message}`;
+    return;
+  }
+  const parts = [`Auto-sync on · last sync ${s.lastSync ? fmtDate(s.lastSync) : 'never'}`];
+  const { pushAt, deletionAt } = status.pending ?? {};
+  if (pushAt) parts.push(`${deletionAt ? 'changes incl. deletions' : 'changes'} upload at ${fmtTime(pushAt)}`);
+  line.textContent = parts.join(' · ');
 }
 
 async function loadBackups() {
@@ -77,6 +114,8 @@ async function loadBackups() {
   $('bmStatus').textContent = b
     ? `Last backup: ${fmtDate(b.createdAt)} from ${b.deviceName} (${fmtCounts(b.counts)})`
     : 'No backup yet.';
+  renderSync(status);
+  const followsHead = status.autoSync?.enabled && b && status.autoSync.base?.hash === b.hash;
   const mine = status.extensions.find((e) => e.thisDevice);
   const others = status.extensions.length - (mine ? 1 : 0);
   $('extStatus').textContent =
@@ -87,7 +126,7 @@ async function loadBackups() {
     call('listSnapshots', { type: 'bookmarks' }),
     call('listSnapshots', { type: 'extensions' }),
   ]);
-  fillSnapshotSelect($('snapshot'), bmSnaps);
+  fillSnapshotSelect($('snapshot'), bmSnaps, (s) => followsHead && s.latest);
   fillSnapshotSelect($('extSnapshot'), extSnaps);
   resetPreview();
   resetExtCompare();
@@ -143,6 +182,64 @@ async function backupBookmarks(force, show) {
 }
 
 $('bmBackup').addEventListener('click', (e) => run(e.target, 'Backing up bookmarks', (show) => backupBookmarks(false, show)));
+
+// ---------- auto-sync ----------
+
+const fmtSyncResult = (r) => {
+  const p = r.pulled;
+  const pulled = p ? `From other devices: +${p.added} added, −${p.removed} removed, ${p.renamed} renamed.\n` : '';
+  const status = {
+    pushed: `Uploaded ${fmtCounts(r.counts)}.`,
+    pulled: 'Up to date.',
+    'up-to-date': 'Up to date.',
+    'push-waiting': 'Local changes wait for the deletion delay.',
+    paused: 'Paused: see the warning above.',
+    busy: 'Another operation is running; try again in a moment.',
+    disabled: 'Auto-sync is off.',
+  }[r.status] ?? r.status;
+  return pulled + status;
+};
+
+$('bmAuto').addEventListener('change', (e) => {
+  const box = e.target;
+  if (box.checked) {
+    run(box, 'Turning on auto-sync', async (show) => {
+      try {
+        const snapshotId = $('snapshot').value || undefined;
+        const { merged, result } = await call('enableAutoSync', { snapshotId });
+        let text = 'Auto-sync is on.\n';
+        if (merged) text += `Merged the chosen backup: +${merged.added} added.\n`;
+        show(text + fmtSyncResult(result));
+      } catch (err) {
+        box.checked = false;
+        throw err;
+      }
+      await loadBackups();
+    });
+  } else {
+    run(box, 'Turning off auto-sync', async (show) => {
+      await call('disableAutoSync');
+      show('Auto-sync is off. Bookmarks here stay as they are.');
+      await loadBackups();
+    });
+  }
+});
+
+$('bmSyncNow').addEventListener('click', (e) =>
+  run(e.target, 'Syncing', async (show) => {
+    show(fmtSyncResult(await call('syncNow', {})));
+    await loadBackups();
+  }),
+);
+
+$('bmPushAnyway').addEventListener('click', (e) =>
+  run(e.target, 'Uploading', async (show) => {
+    show(fmtSyncResult(await call('syncNow', { force: true })));
+    await loadBackups();
+  }),
+);
+
+$('openSettings').addEventListener('click', () => chrome.runtime.openOptionsPage());
 $('bmForceBackup').addEventListener('click', (e) => run(e.target, 'Backing up bookmarks', (show) => backupBookmarks(true, show)));
 
 $('snapshot').addEventListener('change', resetPreview);
